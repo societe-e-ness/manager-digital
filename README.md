@@ -1,16 +1,20 @@
 # Manager Digital
 
-Monorepo npm workspaces : un seul `package-lock.json` et un seul `node_modules`, à la racine.
+## Elements techniques
+
+L'application utilise un **monorepo utilisant npm workspaces** : un seul `package-lock.json` et un seul `node_modules`, à la racine.
 
 ```
 manager-digital/
 ├── package.json   workspaces, scripts communs, overrides npm
-├── server/        API backend (NestJS 11 + Prisma 7 + PostgreSQL)
-├── client/        Front web (React 19 + Vite 8 + React Router 8)
+├── server/        API backend
+├── client/        Front web
 └── README.md
 ```
 
-## Commandes (depuis la racine)
+### Commandes (depuis la racine)
+
+#### Basiques
 
 ```sh
 npm install              # installe server et client
@@ -20,42 +24,14 @@ npm run dev:server       # API en mode watch (port 3000)
 npm run dev:client       # front Vite (port 5173)
 ```
 
-Pour ajouter une dépendance à un workspace, toujours depuis la racine :
+**Important** : Pour ajouter une dépendance à un workspace, toujours depuis la racine :
 
 ```sh
 npm install --save-exact <paquet>@<version> -w server
 npm install --save-exact <paquet>@<version> -w client
 ```
 
-Ne jamais lancer `npm install` depuis `server/` ou `client/` : cela recréerait un lockfile local.
-
-## Frontend (`client/`)
-
-| Outil                | Version |
-| -------------------- | ------- |
-| React / React DOM    | 19.3.0  |
-| Vite                 | 8.3.1   |
-| @vitejs/plugin-react | 6.1.1   |
-| React Router         | 8.4.0, en data mode (`createBrowserRouter` + `RouterProvider`) |
-| TypeScript           | 5.9.3, la même version que le serveur |
-
-Configuration issue du modèle officiel `create-vite` react-ts, sans lint, CSS ni ressources de démo.
-Les routes sont déclarées dans `client/src/router.tsx`.
-
-## Backend (`server/`)
-
-| Outil           | Version  |
-| --------------- | -------- |
-| Node.js         | 24 LTS   |
-| NestJS          | 11.2.6   |
-| TypeScript      | 5.9.3    |
-| Prisma          | 7.10.0   |
-| @prisma/client  | 7.10.0   |
-| Base de données | PostgreSQL, via `@prisma/adapter-pg` |
-
-Toutes les versions sont épinglées exactement.
-
-### Démarrage
+#### Démarrage concret
 
 ```sh
 cp server/.env.example server/.env   # puis renseigner DATABASE_URL
@@ -71,47 +47,59 @@ npm run test -w server       # tests unitaires
 npm run test:e2e -w server   # tests HTTP : application complète sur une base de test
 ```
 
-- Les tests HTTP exigent `TEST_DATABASE_URL` dans `server/.env`. Cette base est **vidée entre chaque test** : elle doit être distincte des autres et son nom doit finir par `_test`. Les migrations y sont appliquées au lancement.
-- Meta et auth.eness y sont remplacés par des faux (`server/test/support/`). Aucun appel ne part sur le réseau.
-- Les scripts lancent Jest avec `--experimental-vm-modules`, parce qu'`openid-client` et `jose` sont des modules ESM. L'application, elle, n'a pas besoin de ce drapeau : Node 24 les charge nativement.
+### Stack technique
 
-### Prisma 7
+#### Frontend (`client/`)
 
-- `server/prisma.config.ts` porte le chemin du schéma, des migrations et l'URL de connexion.
-- `server/prisma/schema.prisma` utilise le générateur `prisma-client` en CommonJS.
-  Le client est généré dans `server/src/generated/prisma` (ignoré, régénéré au build).
-- Le runtime se connecte via le driver adapter `PrismaPg` (`server/src/core/database/database.service.ts`).
-- Les variables d'environnement sont chargées explicitement avec `dotenv`.
+| Outil                | Utilité                                                  |
+| -------------------- | -------------------------------------------------------- |
+| React / React DOM    | Construction de l'interface en composants                |
+| Vite                 | Serveur de développement et build du front               |
+| @vitejs/plugin-react | Fait comprendre React (JSX, rechargement à chaud) à Vite |
+| React Router         | Navigation entre les pages                               |
+| TypeScript           | Typage : détecte les erreurs avant l'exécution           |
 
-### ⚠️ Ne pas utiliser `@latest` pour Prisma
+#### Backend (`server/`)
 
-Sur npm, le tag `latest` de `prisma` pointe vers une **8.0.0-rc**, et NestJS `latest` est en **12.x**.
-Toujours installer des versions explicites, par exemple :
+| Outil           | Utilité                                                        |
+| --------------- | -------------------------------------------------------------- |
+| Node.js         | Exécute le JavaScript côté serveur                             |
+| NestJS          | Framework de l'API : routes, modules, injection de dépendances |
+| TypeScript      | Typage : détecte les erreurs avant l'exécution                 |
+| Prisma          | Schéma de la base et migrations                                |
+| @prisma/client  | Requêtes typées vers la base depuis le code                    |
+| Base de données | PostgreSQL : stockage des données                              |
 
-```sh
-npm install --save-exact --save-dev prisma@7.10.0 -w server
-npm install --save-exact @prisma/client@7.10.0 @prisma/adapter-pg@7.10.0 -w server
-```
+### Architecture back-end
 
-`prisma` et `@prisma/client` doivent toujours avoir la même version exacte.
-Ignorer le bandeau « Update available 7.10.0 -> 8.0.0-rc » affiché par le CLI.
+````
+src/
+├─ main.ts
+├─ app.module.ts
+│
+├─ core/                 # socle — n'importe jamais modules/
+│  ├─ config/            # env validé et typé
+│  ├─ database/          # PrismaService
+│  ├─ common/            # guards, filters, decorators, DTO techniques
+│  ├─ auth/              # qui es-tu — SSO + magic link + sessions
+│  ├─ accounts/          # qui existe — User, Client, Site
+│  ├─ authorization/     # as-tu le droit — rôles, fonctionnalités, FeatureGuard
+│  ├─ integrations/      # frontière externe — OAuth, connecteurs, credentials
+│  ├─ ai/                # abstraction LLM + prompts
+│  ├─ mail/              # envois transactionnels
+│  ├─ jobs/              # BullMQ + scheduler (worker uniquement)
+│  └─ health/            # sonde app + postgres + redis
+│
+└─ modules/              # métier — ne s'importent jamais entre eux
+   ├─ reviews/           # V1.1
+   ├─ analytics/         # V1.2
+   ├─ reports/           # V1.3   ← agrégateur
+   ├─ ads/               # V1
+   ├─ content/           # V1
+   ├─ social/            # V1
+   └─ agency/            # V1     ← agrégateur```
+````
 
-## Surcharges npm (`overrides`)
+### Architecture front-end
 
-Elles sont déclarées dans le `package.json` **racine**, car npm ignore les `overrides` d'un workspace.
-
-Prisma 7.10.0, dernière version 7.x, épingle deux dépendances transitives vulnérables du CLI :
-
-| Paquet       | Épinglé par Prisma | Surchargé en | Avis                                     |
-| ------------ | ------------------ | ------------ | ---------------------------------------- |
-| deepmerge-ts | 7.1.5              | 8.0.2        | GHSA-ggr8-5vv4-36mx                      |
-| mysql2       | 3.15.3             | 3.24.4       | GHSA-3f6p-5ww8-9rcr, GHSA-rgwj-5xj2-c3m3 |
-
-Ces surcharges ne concernent que le CLI Prisma, pas le code exécuté par l'API.
-`prisma validate`, `prisma generate` et le build ont été vérifiés avec elles.
-À retirer si une future 7.x corrige ces dépendances.
-
-Le CLI inclut aussi Prisma Studio, qui dépend de paquets `@visx/*` en `4.0.x-alpha`.
-Ils sont imposés par Prisma et ne sont pas utilisés par l'application.
-
-Les scripts d'installation de `prisma` et `@prisma/engines` sont autorisés via `allowScripts` dans le `package.json` racine.
+`// non définie !`
