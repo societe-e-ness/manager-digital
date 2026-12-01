@@ -23,6 +23,24 @@ Un site web appartenant à un Client, WordPress ou non.
 L'extension WordPress de l'agence, installée sur un Site, depuis laquelle on consulte et rédige des actualités.
 _Éviter_ : client, plugin
 
+## Droits
+
+**Fonctionnalité** :
+Une action précise du Manager Digital qu'un Utilisateur peut avoir le droit de faire, par exemple diffuser une Actualité ou gérer les Intégrations.
+_Éviter_ : module, permission
+
+**Fonctionnalités du Site** :
+Les Fonctionnalités que l'agence ouvre sur un Site. Les Packs et les surcharges d'un Utilisateur ne vont jamais au-delà : une Fonctionnalité absente du Site n'est accessible à personne sur ce Site.
+_Éviter_ : modules du Site
+
+**Pack** :
+Un ensemble de Fonctionnalités attribué d'un coup à un Utilisateur, pour un Site ou pour tous. Des surcharges peuvent ensuite lui ajouter ou lui retirer une Fonctionnalité précise.
+_Éviter_ : module, offre
+
+**Administration** :
+L'espace du Manager Digital réservé aux Utilisateurs agence, où l'on crée, modifie et supprime les Clients et leurs Sites.
+_Éviter_ : back-office, admin
+
 ## Réseaux sociaux
 
 **Intégration** :
