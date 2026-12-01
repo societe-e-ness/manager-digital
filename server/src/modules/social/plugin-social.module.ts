@@ -1,8 +1,8 @@
 import { Module } from "@nestjs/common";
-import { IntegrationsModule } from "../integrations/integrations.module";
-import { PluginAuthModule } from "../plugin-auth/plugin-auth.module";
-import { RightsModule } from "../rights/rights.module"; // pour PluginTokenGuard
-import { DatabaseModule } from "../database/database.module";
+import { IntegrationsModule } from "../../core/integrations/integrations.module";
+import { PluginAuthModule } from "../../core/plugin-auth/plugin-auth.module";
+import { RightsModule } from "../../core/authorization/rights.module"; // pour PluginTokenGuard
+import { DatabaseModule } from "../../core/database/database.module";
 import { BroadcastService } from "./broadcast.service";
 import { PublicationsFeedService } from "./publications-feed.service";
 import { PluginSocialController } from "./plugin-social.controller";

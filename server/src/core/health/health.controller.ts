@@ -1,6 +1,6 @@
 import { Controller, Get, HttpStatus } from "@nestjs/common";
 import { Public } from "../auth/session.guard";
-import { ProblemException } from "../problems/problem.exception";
+import { ProblemException } from "../common/problems/problem.exception";
 import { HealthService } from "./health.service";
 import type { HealthStatus } from "./health.service";
 

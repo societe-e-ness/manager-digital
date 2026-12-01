@@ -1,5 +1,5 @@
 // Données de départ pour le développement : un utilisateur agence, un client,
-// un site, et les fonctionnalités (dont social.*, voir core/rights).
+// un site, et les fonctionnalités (dont social.*, voir core/authorization).
 // Relançable sans doublons : tout passe par des upsert sur les champs uniques.
 //
 //   npx prisma db seed     (déclaré dans prisma.config.ts)

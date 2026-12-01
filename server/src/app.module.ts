@@ -7,9 +7,9 @@ import { DatabaseModule } from "./core/database/database.module";
 import { HealthModule } from "./core/health/health.module";
 import { IntegrationsModule } from "./core/integrations/integrations.module";
 import { PluginAuthModule } from "./core/plugin-auth/plugin-auth.module";
-import { PluginSocialModule } from "./core/plugin-social/plugin-social.module";
+import { PluginSocialModule } from "./modules/social/plugin-social.module";
 import { validateEnv } from "./core/config/env.schema";
-import { ProblemDetailsFilter } from "./core/problems/problem-details.filter";
+import { ProblemDetailsFilter } from "./core/common/problems/problem-details.filter";
 
 @Module({
   imports: [

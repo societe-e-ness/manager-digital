@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../database/database.module";
-import { RightsModule } from "../rights/rights.module";
+import { RightsModule } from "../authorization/rights.module";
 import { IntegrationsController } from "./integrations.controller";
 import { IntegrationsService } from "./integrations.service";
 import { MetaService } from "./meta.service";

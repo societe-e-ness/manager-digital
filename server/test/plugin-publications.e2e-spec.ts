@@ -1,7 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
 import { DatabaseService } from "../src/core/database/database.service";
 import { IntegrationsService } from "../src/core/integrations/integrations.service";
-import { PublicationsFeedService } from "../src/core/plugin-social/publications-feed.service";
+import { PublicationsFeedService } from "../src/modules/social/publications-feed.service";
 import { createTestApp, magicLinks, resetDatabase } from "./support/app";
 import { loginAs } from "./support/auth";
 import { FakeGraph } from "./support/fake-graph";

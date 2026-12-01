@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
 import { DatabaseModule } from "../database/database.module";
-import { RightsModule } from "../rights/rights.module";
+import { RightsModule } from "../authorization/rights.module";
 import { PluginAuthController } from "./plugin-auth.controller";
 import { PluginAuthService } from "./plugin-auth.service";
 import { PluginTokenGuard } from "./plugin-token.guard";

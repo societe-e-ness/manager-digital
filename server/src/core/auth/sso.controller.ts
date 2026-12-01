@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Query, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
-import { ProblemException } from "../problems/problem.exception";
+import { ProblemException } from "../common/problems/problem.exception";
 import { AuthService } from "./auth.service";
 import { clearSsoFlowCookie, readSsoFlowCookie, setSessionCookie, setSsoFlowCookie } from "./session-cookie";
 import { Public } from "./session.guard";

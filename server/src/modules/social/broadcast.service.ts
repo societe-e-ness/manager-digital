@@ -1,10 +1,10 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type { Prisma, Publication, Resource } from "../../generated/prisma/client";
-import { DatabaseService } from "../database/database.service";
-import { IntegrationsService } from "../integrations/integrations.service";
-import { MetaService, metaFailureType } from "../integrations/meta.service";
-import type { PluginPrincipal } from "../plugin-auth/plugin-auth.service";
-import { ProblemException } from "../problems/problem.exception";
+import { DatabaseService } from "../../core/database/database.service";
+import { IntegrationsService } from "../../core/integrations/integrations.service";
+import { MetaService, metaFailureType } from "../../core/integrations/meta.service";
+import type { PluginPrincipal } from "../../core/plugin-auth/plugin-auth.service";
+import { ProblemException } from "../../core/common/problems/problem.exception";
 import { contentRefusals, NETWORK_RULES, type ImageRef, type PublicationFormat, type Refusal } from "./broadcast-rules";
 
 // une Publication « en cours » depuis plus longtemps a été interrompue (coupure pendant l'envoi) :

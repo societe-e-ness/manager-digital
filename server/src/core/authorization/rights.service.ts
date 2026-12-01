@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import type { AuthenticatedUser } from "../auth/auth.service";
 import { DatabaseService } from "../database/database.service";
-import { ProblemException } from "../problems/problem.exception";
+import { ProblemException } from "../common/problems/problem.exception";
 
 /** Les Fonctionnalités utilisées dans le code (slugs de la table `feature`, voir le seed). */
 export const Features = {
