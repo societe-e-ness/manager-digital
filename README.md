@@ -79,28 +79,25 @@ src/
 │
 ├─ core/                 # socle — n'importe jamais modules/
 │  ├─ config/            # env validé et typé
-│  ├─ database/          # DatabaseService (Prisma)
-│  ├─ common/            # briques techniques partagées
-│  │  ├─ problems/       #   erreurs RFC 9457 (ProblemException + filtre)
-│  │  └─ crypto/         #   chiffrement AES-GCM, jetons et hachage
-│  ├─ auth/              # qui es-tu — SSO + lien magique + sessions
-│  ├─ accounts/          # (à venir) qui existe — User, Client, Site (Administration)
-│  ├─ authorization/     # as-tu le droit — Fonctionnalités, Packs, plafond par Site, GET /me
-│  ├─ plugin-auth/       # OAuth du Plugin WP (ADR 0002) — jeton personne + Site
-│  ├─ integrations/      # frontière externe — OAuth Meta, client Graph, jetons chiffrés
-│  ├─ health/            # sonde app + postgres
-│  ├─ ai/                # (à venir) abstraction LLM + prompts
-│  ├─ mail/              # (à venir) envois transactionnels
-│  └─ jobs/              # (à venir) file de tâches + scheduler
+│  ├─ database/          # PrismaService
+│  ├─ common/            # guards, filters, decorators, DTO techniques
+│  ├─ auth/              # qui es-tu — SSO + magic link + sessions
+│  ├─ accounts/          # qui existe — User, Client, Site
+│  ├─ authorization/     # as-tu le droit — rôles, fonctionnalités, FeatureGuard
+│  ├─ integrations/      # frontière externe — OAuth, connecteurs, credentials
+│  ├─ ai/                # abstraction LLM + prompts
+│  ├─ mail/              # envois transactionnels
+│  ├─ jobs/              # BullMQ + scheduler (worker uniquement)
+│  └─ health/            # sonde app + postgres + redis
 │
 └─ modules/              # métier — ne s'importent jamais entre eux
-   ├─ social/            # V1     Diffusion, relance, historique, flux entrant (Plugin WP)
-   ├─ ads/               # (à venir) V1
-   ├─ content/           # (à venir) V1
-   ├─ agency/            # (à venir) V1   ← agrégateur
-   ├─ reviews/           # (à venir) V1.1
-   ├─ analytics/         # (à venir) V1.2
-   └─ reports/           # (à venir) V1.3 ← agrégateur
+   ├─ reviews/           # V1.1
+   ├─ analytics/         # V1.2
+   ├─ reports/           # V1.3   ← agrégateur
+   ├─ ads/               # V1
+   ├─ content/           # V1
+   ├─ social/            # V1
+   └─ agency/            # V1     ← agrégateur```
 ````
 
 ### Architecture front-end
