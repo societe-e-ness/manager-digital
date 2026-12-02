@@ -95,6 +95,15 @@ describe("Connexion SSO auth.eness (HTTP)", () => {
       expect(me.body).toMatchObject({ email: "marie@client-a.fr", type: "CLIENT" });
     });
 
+    it("ouvre l'Administration à un Utilisateur agence connecté en SSO, pas à un Utilisateur client", async () => {
+      const { agent: jeanne } = await ssoLogin("sub-jeanne");
+      await jeanne.get("/admin/clients").expect(200);
+
+      const { agent: marie } = await ssoLogin("sub-marie");
+      const res = await marie.get("/admin/clients").expect(403);
+      expect(res.body).toMatchObject({ type: "agency-only" });
+    });
+
     it("retrouve ensuite la personne par son sub, même si son email a changé", async () => {
       await ssoLogin("sub-jeanne");
       auth.accounts.get("sub-jeanne")!.email = "jeanne.martin@eness.fr";

@@ -10,6 +10,7 @@ import { PluginAuthModule } from "./core/plugin-auth/plugin-auth.module";
 import { SocialModule } from "./modules/social/social.module";
 import { validateEnv } from "./core/config/env.schema";
 import { ProblemDetailsFilter } from "./core/common/problems/problem-details.filter";
+import { AccountsModule } from "./core/accounts/accounts.module";
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { ProblemDetailsFilter } from "./core/common/problems/problem-details.fil
     ScheduleModule.forRoot(),
     DatabaseModule,
     AuthModule,
+    AccountsModule,
     HealthModule,
     IntegrationsModule,
     PluginAuthModule,

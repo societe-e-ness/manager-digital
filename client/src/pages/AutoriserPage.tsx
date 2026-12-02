@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { API } from '../api.ts'
-// même style minimal que la page Réseaux sociaux (classes .rs)
-import './ReseauxSociauxPage.css'
 
 type Site = { id: number; domain: string; client: string }
 type Context = { client: string; redirectHost: string; sites: Site[] }

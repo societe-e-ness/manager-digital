@@ -1,4 +1,5 @@
-/* Page « Réseaux sociaux » : le strict minimum pour être lisible. Tout est préfixé .rs pour ne pas toucher aux autres pages. */
+/* Feuille commune à toutes les pages, importée une fois dans main.tsx : le strict minimum pour être lisible.
+   Préfixe .rs hérité de la page Réseaux sociaux, gardé pour ne pas retoucher le JSX. */
 
 .rs {
   max-width: 880px;
@@ -36,7 +37,7 @@
 .rs-table td:last-child { text-align: right; }
 .rs-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
 
-.rs button, .rs select, .rs input[type="email"] {
+.rs button, .rs select, .rs input[type="email"], .rs input[type="text"], .rs input[type="search"], .rs input[type="tel"], .rs textarea {
   font: inherit;
   font-size: 0.9rem;
   padding: 0.35rem 0.75rem;
@@ -46,6 +47,7 @@
   cursor: pointer;
 }
 .rs button:hover, .rs select:hover { border-color: #9ca3af; }
+.rs textarea, .rs input:not([type="radio"]):not([type="checkbox"]) { cursor: text; }
 .rs .rs-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 .rs .rs-primary:hover { background: #1d4ed8; }
 .rs .rs-danger { color: #b91c1c; }
@@ -60,3 +62,12 @@
 .rs-notice { padding: 0.6rem 0.9rem; border-radius: 8px; }
 .rs-notice-ok { background: #ecfdf5; color: #065f46; }
 .rs-notice-error { background: #fef2f2; color: #991b1b; }
+
+/* Formulaires de l'Administration : libellé au-dessus du champ, deux colonnes sur grand écran */
+.rs-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem 1rem; }
+.rs-form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: #4b5563; }
+.rs-form .rs-wide { grid-column: 1 / -1; }
+.rs-form textarea { min-height: 3.5rem; resize: vertical; }
+.rs-form .rs-actions { grid-column: 1 / -1; }
+.rs-filter { width: 100%; margin-bottom: 1.25rem; box-sizing: border-box; }
+.rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }

@@ -42,10 +42,18 @@ model User {
   @@map("users")
 }
 
+// Unicité du nom sans tenir compte des majuscules : index unique sur lower(name),
+// ajouté à la main dans la migration (inconnu de Prisma). Le SIRET (14 chiffres) est
+// unique s'il est renseigné (plusieurs null permis).
 model Client {
-  id         Int      @id @default(autoincrement())
-  name       String
-  created_at DateTime @default(now())
+  id            Int      @id @default(autoincrement())
+  name          String
+  contact_name  String?
+  contact_email String?
+  contact_phone String?
+  address       String? // texte libre, multiligne
+  siret         String?  @unique
+  created_at    DateTime @default(now())
 
   sites        Site[]
   users        UserClient[]
@@ -161,7 +169,8 @@ model UserFeature {
   @@map("user_feature")
 }
 
-// modules disponibles sur un site : le plafond, ils ont le dernier mot sur les droits
+// Fonctionnalités du Site : ce que l'agence ouvre sur un Site. Les Packs et les surcharges
+// d'un Utilisateur ne vont jamais au-delà (vérifiées en premier).
 model SiteFeature {
   site_id    Int
   feature_id Int

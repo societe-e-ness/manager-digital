@@ -28,19 +28,19 @@ Décisions (2026-12-01) :
 - **Feuille de style commune** : `pages/ReseauxSociauxPage.css` devient `client/src/styles.css`, importée une seule fois dans `main.tsx`. Les pages qui l'importaient (accueil, `/connexion`, `/autoriser`, `/reseaux-sociaux`) retirent leur `import`, et les classes `rs-` gardent leur nom.
 - **Vocabulaire** : `GLOSSARY.md` porte déjà Fonctionnalité, Fonctionnalités du Site, Pack et Administration. Le commentaire de `SiteFeature` dans `schema.prisma` est corrigé pour parler des Fonctionnalités du Site, sans le mot « module ».
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] Un Utilisateur client reçoit 403 `agency-only` sur `/admin/clients`. Un Utilisateur agence y accède, qu'il soit connecté en SSO ou par lien magique
-- [ ] `GET /admin/clients` renvoie tous les Clients triés par nom, avec leurs nouveaux champs et leurs Sites
-- [ ] `POST /admin/clients` crée un Client. Un nom déjà pris, même avec d'autres majuscules, renvoie 409 `client-name-taken`, et un SIRET déjà pris 409 `client-siret-taken`
-- [ ] Un nom vide, un e-mail invalide ou un SIRET qui n'a pas 14 chiffres une fois les espaces retirés renvoient 400
-- [ ] La Fonctionnalité `admin.clients` est présente dans le seed
-- [ ] La migration ajoute les champs et les index sans perdre de Clients existants, et son `down.sql` a été vérifié
-- [ ] Des tests HTTP couvrent la garde, la liste, la création et chaque refus
+- [x] Un Utilisateur client reçoit 403 `agency-only` sur `/admin/clients`. Un Utilisateur agence y accède, qu'il soit connecté en SSO ou par lien magique
+- [x] `GET /admin/clients` renvoie tous les Clients triés par nom, avec leurs nouveaux champs et leurs Sites
+- [x] `POST /admin/clients` crée un Client. Un nom déjà pris, même avec d'autres majuscules, renvoie 409 `client-name-taken`, et un SIRET déjà pris 409 `client-siret-taken`
+- [x] Un nom vide, un e-mail invalide ou un SIRET qui n'a pas 14 chiffres une fois les espaces retirés renvoient 400
+- [x] La Fonctionnalité `admin.clients` est présente dans le seed
+- [x] La migration ajoute les champs et les index sans perdre de Clients existants, et son `down.sql` a été vérifié
+- [x] Des tests HTTP couvrent la garde, la liste, la création et chaque refus
 
 **Front**
-- [ ] La page `/administration` liste les Clients et permet d'en créer un. Le nouveau Client apparaît sans recharger la page
-- [ ] Le filtre restreint les cartes affichées par nom
-- [ ] L'accueil montre le lien vers l'Administration à un Utilisateur agence, et pas à un Utilisateur client
-- [ ] La feuille commune est importée une seule fois dans `main.tsx`, et les pages existantes gardent leur apparence
+- [x] La page `/administration` liste les Clients et permet d'en créer un. Le nouveau Client apparaît sans recharger la page
+- [x] Le filtre restreint les cartes affichées par nom
+- [x] L'accueil montre le lien vers l'Administration à un Utilisateur agence, et pas à un Utilisateur client
+- [x] La feuille commune est importée une seule fois dans `main.tsx`, et les pages existantes gardent leur apparence

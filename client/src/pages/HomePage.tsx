@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { API } from '../api.ts'
-// même style minimal que la page Réseaux sociaux (classes .rs)
-import './ReseauxSociauxPage.css'
 
 type User = { id: number; email: string; name: string | null; type: 'AGENCY' | 'CLIENT' }
 
@@ -66,6 +64,16 @@ export function HomePage() {
               </button>
             </div>
           </section>
+          {user.type === 'AGENCY' && (
+            <section className="rs-card">
+              <div className="rs-card-head">
+                <h2>Administration</h2>
+                <button type="button" className="rs-primary" onClick={() => (window.location.href = '/administration')}>
+                  Ouvrir
+                </button>
+              </div>
+            </section>
+          )}
         </>
       )}
     </main>
