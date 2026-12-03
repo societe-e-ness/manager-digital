@@ -11,14 +11,14 @@ Décisions (2026-12-01) :
   - `core/problems/` → `core/common/problems/`.
   - `core/crypto/` → `core/common/crypto/`.
 - **Restent en place** : `core/plugin-auth/`, l'authentification OAuth du Plugin WP (ADR 0002), qui est du socle puisque `modules/social` s'en sert. Restent aussi `core/auth/`, `core/integrations/`, `core/database/`, `core/config/` et `core/health/`.
-- **Aucun renommage** de classe, de module Nest (`RightsModule`, `RightsService` et `PluginSocialModule` gardent leur nom), de route ni de `type` d'erreur.
+- **Renommages** : seuls les modules Nest suivent leur dossier, `RightsModule` → `AuthorizationModule` et `PluginSocialModule` → `SocialModule` (décision 2026-12-01, après revue). `RightsService`, les contrôleurs, les routes et les `type` d'erreur ne changent pas.
 - **Constat préalable** : `plugin-social` ne dépend que du socle (auth, database, integrations, plugin-auth, problems, rights), et aucun dossier de `core/` ne l'importe. Le déplacement respecte donc la règle d'import sans autre changement.
 - **Pas de contrôle automatique** de la règle d'import, car le server n'a pas d'ESLint. La règle reste écrite dans le README et vérifiée en revue de code.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Les quatre dossiers sont déplacés comme décrit, et les dossiers vides qui restent (`core/accounts/`) sont conservés tels quels
-- [ ] Les imports de `server/src/` et de `server/test/` sont mis à jour, et `app.module.ts` importe le module social depuis `modules/social/`
-- [ ] Aucun fichier de `core/` n'importe `modules/`
-- [ ] La section « Architecture back-end » du README décrit exactement l'arborescence obtenue : `common/` (problems, crypto), `authorization/` (droits, `GET /me`), `plugin-auth/` (OAuth du Plugin WP), et `modules/social/` en lieu et place de « social »
-- [ ] `npm run build`, les tests unitaires et les tests e2e passent, sans qu'aucun test soit modifié en dehors de ses imports
+- [x] Les quatre dossiers sont déplacés comme décrit, et les dossiers vides qui restent (`core/accounts/`) sont conservés tels quels
+- [x] Les imports de `server/src/` et de `server/test/` sont mis à jour, et `app.module.ts` importe le module social depuis `modules/social/`
+- [x] Aucun fichier de `core/` n'importe `modules/`
+- [x] La section « Architecture back-end » du README reste une vue générale de la cible, inchangée (décision 2026-12-01 : le README montre ce à quoi doit ressembler le back, pas le détail de chaque dossier)
+- [x] `npm run build`, les tests unitaires et les tests e2e passent, sans qu'aucun test soit modifié en dehors de ses imports

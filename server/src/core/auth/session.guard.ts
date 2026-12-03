@@ -9,7 +9,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { Reflector } from "@nestjs/core";
 import type { Request, Response } from "express";
-import { ProblemException } from "../problems/problem.exception";
+import { ProblemException } from "../common/problems/problem.exception";
 import { AuthService, type AuthenticatedUser } from "./auth.service";
 import { readSessionCookie, setSessionCookie } from "./session-cookie";
 

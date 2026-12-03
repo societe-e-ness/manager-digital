@@ -1,9 +1,9 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import type { Resource } from "../../generated/prisma/client";
-import { IntegrationsService } from "../integrations/integrations.service";
-import { MetaService, metaFailureType, type NetworkPost } from "../integrations/meta.service";
-import type { PluginPrincipal } from "../plugin-auth/plugin-auth.service";
-import { ProblemException } from "../problems/problem.exception";
+import { IntegrationsService } from "../../core/integrations/integrations.service";
+import { MetaService, metaFailureType, type NetworkPost } from "../../core/integrations/meta.service";
+import type { PluginPrincipal } from "../../core/plugin-auth/plugin-auth.service";
+import { ProblemException } from "../../core/common/problems/problem.exception";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 // une fenêtre de Publications récentes par Ressource : la liste fusionnée est paginée dans cette fenêtre

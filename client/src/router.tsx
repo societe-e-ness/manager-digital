@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { AdministrationPage } from './pages/AdministrationPage.tsx'
 import { AutoriserPage } from './pages/AutoriserPage.tsx'
 import { ConnexionPage } from './pages/ConnexionPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
@@ -21,5 +22,10 @@ export const router = createBrowserRouter([
   {
     path: '/reseaux-sociaux',
     element: <ReseauxSociauxPage />,
+  },
+  {
+    // réservée à l'agence (l'API refuse les autres en 403)
+    path: '/administration',
+    element: <AdministrationPage />,
   },
 ])

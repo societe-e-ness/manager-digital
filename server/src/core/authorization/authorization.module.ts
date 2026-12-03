@@ -10,4 +10,4 @@ import { RightsService } from "./rights.service";
   providers: [RightsService],
   exports: [RightsService],
 })
-export class RightsModule {}
+export class AuthorizationModule {}

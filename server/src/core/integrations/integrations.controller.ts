@@ -19,8 +19,8 @@ import { ConfigService } from "@nestjs/config";
 import type { Response } from "express";
 import type { AuthenticatedUser } from "../auth/auth.service";
 import { CurrentUser } from "../auth/session.guard";
-import { ProblemException } from "../problems/problem.exception";
-import { Features, missingFeature, RightsService } from "../rights/rights.service";
+import { ProblemException } from "../common/problems/problem.exception";
+import { Features, missingFeature, RightsService } from "../authorization/rights.service";
 import { IntegrationsService, resourceAlreadyAttached } from "./integrations.service";
 import { MetaService, metaFailureType } from "./meta.service";
 

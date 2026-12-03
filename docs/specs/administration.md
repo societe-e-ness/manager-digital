@@ -112,7 +112,7 @@ Avant cela, l'arborescence du back est réalignée sur le README, sans changemen
   - les droits passent dans le dossier d'autorisation du socle, avec la route `/me` ;
   - les erreurs Problem Details et la cryptographie passent dans le dossier commun du socle ;
   - le serveur d'autorisation OAuth du Plugin WP reste dans le socle, puisque le module social s'en sert ;
-  - aucune classe, aucun module Nest, aucune route ni aucun `type` d'erreur n'est renommé, et le README est corrigé pour décrire exactement l'arborescence obtenue ;
+  - seuls les modules Nest sont renommés pour suivre leur dossier (module d'autorisation, module social) ; aucun service, aucun contrôleur, aucune route ni aucun `type` d'erreur n'est renommé. La section « Architecture back-end » du README reste une vue générale de la cible et n'est pas modifiée ;
   - le métier social ne dépend que du socle et rien dans le socle ne l'importe, donc le déplacement respecte la règle d'import tel quel.
 - **Comptes** (nouveau, dans le socle, dossier des comptes) : le module de l'Administration, avec un contrôleur et un service des Clients et des Sites. Le README le décrit comme « qui existe : User, Client, Site ». L'Administration relève du socle, et non du module métier « agence », qui est un agrégateur.
 - **Garde agence** (nouvelle, dans le dossier d'autorisation du socle) : elle exige une session d'Utilisateur agence, quelle que soit la méthode de connexion (ADR 0001).

@@ -1,5 +1,5 @@
 // Données de départ pour le développement : un utilisateur agence, un client,
-// un site, et les fonctionnalités (dont social.*, voir core/rights).
+// un site, et les fonctionnalités (dont social.*, voir core/authorization).
 // Relançable sans doublons : tout passe par des upsert sur les champs uniques.
 //
 //   npx prisma db seed     (déclaré dans prisma.config.ts)
@@ -24,6 +24,9 @@ const FEATURES = [
   { slug: "social.read", label: "Lister les publications des réseaux sociaux" },
   { slug: "social.publish", label: "Diffuser une actualité sur les réseaux sociaux" },
   { slug: "social.manage", label: "Gérer les comptes et pages des réseaux sociaux" },
+  // Administration : réservée aux Utilisateurs agence, pas encore contrôlée (préparée pour plus tard).
+  // Une Fonctionnalité admin.* n'est jamais une Fonctionnalité du Site.
+  { slug: "admin.clients", label: "Gérer les Clients et leurs Sites" },
 ];
 
 async function main() {
@@ -61,12 +64,14 @@ async function main() {
       create: { slug, label },
     });
 
-    // Disponible sur le site de test (site_feature est le plafond des droits)
-    await prisma.siteFeature.upsert({
-      where: { site_id_feature_id: { site_id: site.id, feature_id: feature.id } },
-      update: {},
-      create: { site_id: site.id, feature_id: feature.id },
-    });
+    // Fonctionnalité du Site de test (le plafond des droits), sauf l'Administration
+    if (!slug.startsWith("admin.")) {
+      await prisma.siteFeature.upsert({
+        where: { site_id_feature_id: { site_id: site.id, feature_id: feature.id } },
+        update: {},
+        create: { site_id: site.id, feature_id: feature.id },
+      });
+    }
 
     // Accordée à l'utilisateur agence sur tous les sites (site_id null).
     // Pas d'upsert possible : l'unicité "tous sites" est portée par un index partiel que Prisma ne connaît pas.
