@@ -32,7 +32,10 @@ export class AccountsService {
   constructor(private readonly db: DatabaseService) {}
 
   listClients() {
-    return this.db.client.findMany({ select: CLIENT_VIEW, orderBy: { name: "asc" } });
+    return this.db.client.findMany({
+      select: CLIENT_VIEW,
+      orderBy: { name: "asc" },
+    });
   }
 
   async createClient(input: ClientInput) {
@@ -43,37 +46,120 @@ export class AccountsService {
     }
   }
 
+  /** Un champ absent (`undefined`) n'est pas modifié, un champ `null` est effacé. */
+  async updateClient(id: number, input: Partial<ClientInput>) {
+    try {
+      return await this.db.client.update({
+        where: { id },
+        data: input,
+        select: CLIENT_VIEW,
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025")
+        throw clientNotFound(id);
+      throw (await this.clientConflict(input, e, id)) ?? e;
+    }
+  }
+
+  /**
+   * Supprime un Client qui n'a plus de Site ; ses liens Utilisateur–Client et ses Intégrations
+   * partent avec lui (cascades). La condition « sans Site » est posée dans le DELETE lui-même, plutôt
+   * que comptée avant : la fenêtre où un Site créé en parallèle partirait en cascade est minime
+   * (pas de verrou, suffisant tant que les Sites ne se créent que dans l'Administration).
+   */
+  async deleteClient(id: number) {
+    const { count } = await this.db.client.deleteMany({
+      where: { id, sites: { none: {} } },
+    });
+    if (count) return;
+    const client = await this.db.client.findUnique({
+      where: { id },
+      select: { _count: { select: { sites: true } } },
+    });
+    if (!client) throw clientNotFound(id);
+    const siteCount = client._count.sites;
+    throw new ProblemException(
+      HttpStatus.CONFLICT,
+      "client-has-sites",
+      "Le Client a des Sites",
+      `Ce Client a encore ${siteCount} Site${siteCount > 1 ? "s" : ""} : supprimez-les d'abord`,
+      { siteCount },
+    );
+  }
+
   /**
    * Traduit une violation d'unicité (nom sans tenir compte des majuscules, SIRET) en 409.
    * On relit la base plutôt que les métadonnées de l'erreur, qui varient selon l'adaptateur
    * et ne nomment pas toujours l'index sur expression `lower(name)`.
    */
-  private async clientConflict(input: ClientInput, e: unknown) {
-    if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) return null;
-    if (input.siret && (await this.db.client.findUnique({ where: { siret: input.siret }, select: { id: true } }))) {
-      return new ProblemException(HttpStatus.CONFLICT, "client-siret-taken", "SIRET déjà utilisé",
-        `Le SIRET ${input.siret} appartient déjà à un autre Client`);
+  private async clientConflict(
+    input: Partial<ClientInput>,
+    e: unknown,
+    exceptId?: number,
+  ) {
+    if (
+      !(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
+    )
+      return null;
+    if (
+      input.siret &&
+      (await this.db.client.findFirst({
+        where: { siret: input.siret, id: { not: exceptId } },
+        select: { id: true },
+      }))
+    ) {
+      return new ProblemException(
+        HttpStatus.CONFLICT,
+        "client-siret-taken",
+        "SIRET déjà utilisé",
+        `Le SIRET ${input.siret} appartient déjà à un autre Client`,
+      );
     }
-    return new ProblemException(HttpStatus.CONFLICT, "client-name-taken", "Nom déjà utilisé",
-      `Un Client s'appelle déjà « ${input.name} » (sans tenir compte des majuscules)`);
+    return new ProblemException(
+      HttpStatus.CONFLICT,
+      "client-name-taken",
+      "Nom déjà utilisé",
+      input.name
+        ? `Un Client s'appelle déjà « ${input.name} » (sans tenir compte des majuscules)`
+        : "Un autre Client porte déjà ce nom (sans tenir compte des majuscules)",
+    );
   }
 
-  /** Lit le corps d'une création de Client : espaces en bord retirés, champs vides → null. */
-  parseClientInput(body: unknown): ClientInput {
-    const fields = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  /** Lit le corps d'un Client : espaces en bord retirés, champs vides → null. En création, tout est lu. */
+  parseClientInput(body: unknown): ClientInput;
+  /** En modification (`partial`) : un champ absent reste `undefined`, Prisma n'y touche pas. */
+  parseClientInput(
+    body: unknown,
+    opts: { partial: true },
+  ): Partial<ClientInput>;
+  parseClientInput(
+    body: unknown,
+    { partial = false } = {},
+  ): Partial<ClientInput> {
+    const fields = (
+      typeof body === "object" && body !== null ? body : {}
+    ) as Record<string, unknown>;
+    // absent → undefined en modification (null en création) ; null ou vide → null ; sinon le texte nettoyé
     const text = (key: string) => {
       const value = fields[key];
-      if (value === undefined || value === null) return null;
-      if (typeof value !== "string") throw invalidClient(`${key} : texte attendu`);
+      if (value === undefined) return partial ? undefined : null;
+      if (value === null) return null;
+      if (typeof value !== "string")
+        throw invalidClient(`${key} : texte attendu`);
       return value.trim() || null;
     };
 
+    // absent en modification : on garde le nom ; vide : refusé, un Client a toujours un nom
     const name = text("name");
-    if (!name) throw invalidClient("name requis");
+    if (name === null) throw invalidClient("name requis");
     const contactEmail = text("contactEmail");
-    if (contactEmail && !EMAIL.test(contactEmail)) throw invalidClient("contactEmail : adresse e-mail invalide");
-    const siret = text("siret")?.replace(/\s/g, "") ?? null;
-    if (siret && !/^\d{14}$/.test(siret)) throw invalidClient("siret : 14 chiffres attendus");
+    if (contactEmail && !EMAIL.test(contactEmail))
+      throw invalidClient("contactEmail : adresse e-mail invalide");
+    // pas de `?? null` ici : un SIRET absent en modification doit rester `undefined`
+    const rawSiret = text("siret");
+    const siret = rawSiret ? rawSiret.replace(/\s/g, "") : rawSiret;
+    if (siret && !/^\d{14}$/.test(siret))
+      throw invalidClient("siret : 14 chiffres attendus");
 
     return {
       name,
@@ -89,6 +175,20 @@ export class AccountsService {
 /** Volontairement simple : une seule @, rien de vide autour, un point dans le domaine. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function clientNotFound(id: number) {
+  return new ProblemException(
+    HttpStatus.NOT_FOUND,
+    "client-not-found",
+    "Client introuvable",
+    `Client ${id} introuvable`,
+  );
+}
+
 function invalidClient(detail: string) {
-  return new ProblemException(HttpStatus.BAD_REQUEST, "client-invalid-request", "Client invalide", detail);
+  return new ProblemException(
+    HttpStatus.BAD_REQUEST,
+    "client-invalid-request",
+    "Client invalide",
+    detail,
+  );
 }
