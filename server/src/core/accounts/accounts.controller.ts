@@ -28,6 +28,11 @@ import { AccountsService } from "./accounts.service";
  *                         → 201 avec le Site créé (domaine normalisé, Fonctionnalités en slugs) ;
  *                           409 `site-domain-taken` (+ clientId, clientName), 400 `site-invalid-request`,
  *                           404 `client-not-found`
+ *   PATCH  /admin/sites/:id { name?, description?, features? (remplace toute la liste) }
+ *                         → 200 avec le Site à jour ; 400 `site-domain-immutable` si `domain` est envoyé,
+ *                           400 `site-invalid-request` (dont `clientId`), 404 `site-not-found`
+ *   DELETE /admin/sites/:id → 204 (cascades : Fonctionnalités du Site, Packs et surcharges du Site,
+ *                           Plugin WP, Publications ; Ressources détachées) ; 404 `site-not-found`
  */
 @Controller("admin")
 @UseGuards(AgencyGuard)
@@ -66,5 +71,16 @@ export class AccountsController {
   @Post("clients/:id/sites")
   createSite(@Param("id", ParseIntPipe) id: number, @Body() body: unknown) {
     return this.accounts.createSite(id, this.accounts.parseSiteInput(body));
+  }
+
+  @Patch("sites/:id")
+  updateSite(@Param("id", ParseIntPipe) id: number, @Body() body: unknown) {
+    return this.accounts.updateSite(id, this.accounts.parseSitePatch(body));
+  }
+
+  @Delete("sites/:id")
+  @HttpCode(204)
+  async deleteSite(@Param("id", ParseIntPipe) id: number) {
+    await this.accounts.deleteSite(id);
   }
 }

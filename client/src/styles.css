@@ -77,3 +77,7 @@
 .rs-form .rs-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0; padding: 0; border: 0; }
 .rs-form .rs-checks legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #4b5563; }
 .rs-form .rs-checks label { flex-direction: row; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: #1f2937; }
+.rs-site-features { display: block; margin-top: 0.35rem; }
+.rs-list li.rs-site-panel { display: block; padding-top: 0; border-top: 0; }
+.rs-notice ul { margin: 0.35rem 0 0; padding-left: 1.25rem; }
+.rs input:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }

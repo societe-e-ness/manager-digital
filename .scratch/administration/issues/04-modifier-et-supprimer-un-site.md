@@ -18,18 +18,21 @@ Décisions (2026-12-01) :
   - il faut taper le mot de confirmation, le domaine avec ses points remplacés par des tirets (`dev2.eness-dev.com` donne `dev2-eness-dev-com`). Le bouton reste désactivé tant que le mot ne correspond pas ;
   - le mot de confirmation n'est vérifié que dans l'interface, l'API ne le reçoit pas.
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] `PATCH /admin/sites/:id` modifie le nom, la description et les Fonctionnalités du Site
-- [ ] Après le retrait d'une Fonctionnalité du Site, un Utilisateur qui l'avait par un Pack ne l'a plus sur ce Site (`/me` et routes du Plugin WP)
-- [ ] Un `domain` ou un `clientId` dans le corps renvoie 400 et ne change rien
-- [ ] `DELETE /admin/sites/:id` supprime le Site et ce qui en dépend, et les Ressources rattachées restent, détachées
-- [ ] Après suppression, le jeton du Plugin WP de ce Site est refusé
-- [ ] Un id inconnu renvoie 404 `site-not-found`, et un Utilisateur client 403 `agency-only`
-- [ ] Des tests HTTP couvrent la modification, les champs figés, le plafond après retrait et la suppression avec ses cascades
+- [x] `PATCH /admin/sites/:id` modifie le nom, la description et les Fonctionnalités du Site
+- [x] Après le retrait d'une Fonctionnalité du Site, un Utilisateur qui l'avait par un Pack ne l'a plus sur ce Site (`/me` et routes du Plugin WP)
+- [x] Un `domain` ou un `clientId` dans le corps renvoie 400 et ne change rien
+- [x] `DELETE /admin/sites/:id` supprime le Site et ce qui en dépend, et les Ressources rattachées restent, détachées
+- [x] Après suppression, le jeton du Plugin WP de ce Site est refusé
+- [x] Un id inconnu renvoie 404 `site-not-found`, et un Utilisateur client 403 `agency-only`
+- [x] Des tests HTTP couvrent la modification, les champs figés, le plafond après retrait et la suppression avec ses cascades
 
 **Front**
-- [ ] On modifie un Site depuis la carte de son Client, et le domaine y est visible mais non modifiable
-- [ ] La suppression liste ses conséquences et n'est possible qu'après avoir tapé le bon mot de confirmation
-- [ ] Le Site disparaît de la carte sans recharger la page
+- [x] On modifie un Site depuis la carte de son Client, et le domaine y est visible mais non modifiable
+- [x] La suppression liste ses conséquences et n'est possible qu'après avoir tapé le bon mot de confirmation
+- [x] Le Site disparaît de la carte sans recharger la page
+
+> Plafond après retrait : vérifié par la route du Plugin WP (`/plugin/resources`, 403 `missing-feature`). `/me` ne renvoie aucun droit, seulement l'Utilisateur : il n'y a rien à y vérifier.
+> Front vérifié par la compilation et le build ; l'essai dans le navigateur reste à faire sur la base de dev locale.

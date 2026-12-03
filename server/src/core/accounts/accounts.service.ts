@@ -65,6 +65,13 @@ export interface SiteInput {
   features: string[];
 }
 
+/** Une modification de Site : un champ absent n'est pas modifié ; `features` remplace toute la liste. */
+export interface SitePatch {
+  name?: string;
+  description?: string | null;
+  features?: string[];
+}
+
 /** Clients et Sites : ce qui existe dans le Manager Digital (Administration, réservée à l'agence). */
 @Injectable()
 export class AccountsService {
@@ -248,6 +255,49 @@ export class AccountsService {
     }
   }
 
+  /**
+   * Retirer une Fonctionnalité du Site la ferme sur ce Site pour tous ses Utilisateurs (plafond
+   * appliqué par RightsService), sans toucher à leurs Packs ni à leurs surcharges.
+   */
+  async updateSite(id: number, patch: SitePatch) {
+    const features =
+      patch.features && (await this.siteFeatures(patch.features));
+    try {
+      const site = await this.db.site.update({
+        where: { id },
+        data: {
+          name: patch.name,
+          description: patch.description,
+          ...(features && {
+            features: {
+              deleteMany: {},
+              create: features.map((f) => ({ feature_id: f.id })),
+            },
+          }),
+        },
+        select: SITE_VIEW,
+      });
+      return toSiteView(site);
+    } catch (e) {
+      if (isPrismaError(e, "P2025")) throw siteNotFound(id);
+      throw e;
+    }
+  }
+
+  /**
+   * Supprime un Site. Partent avec lui (cascades) : ses Fonctionnalités, les Packs et surcharges
+   * propres à ce Site, les codes et autorisations du Plugin WP, les Publications. Ses Ressources
+   * restent, détachées (`site_id` à null).
+   */
+  async deleteSite(id: number) {
+    try {
+      await this.db.site.delete({ where: { id } });
+    } catch (e) {
+      if (isPrismaError(e, "P2025")) throw siteNotFound(id);
+      throw e;
+    }
+  }
+
   /** Les Fonctionnalités du Site demandées, toutes connues et aucune d'Administration (400 sinon). */
   private async siteFeatures(slugs: string[]) {
     const admin = slugs.filter(isAdminFeature);
@@ -291,11 +341,39 @@ export class AccountsService {
     const domain = normalizeDomain(rawDomain);
     const name = readText(fields, "name", invalidSite);
     if (!name) throw invalidSite("name requis");
-    const description = readText(fields, "description", invalidSite) ?? null;
-    if (description && description.length > DESCRIPTION_MAX) {
-      throw invalidSite(`description : ${DESCRIPTION_MAX} caractères au plus`);
+    return {
+      domain,
+      name,
+      description: readDescription(fields) ?? null,
+      features: readSlugs(fields.features) ?? [],
+    };
+  }
+
+  /**
+   * Lit le corps d'une modification de Site : `name`, `description`, `features`, tous facultatifs.
+   * Le domaine (400 `site-domain-immutable`) et le Client du Site sont figés.
+   */
+  parseSitePatch(body: unknown): SitePatch {
+    const fields = asFields(body);
+    if ("domain" in fields) {
+      throw new ProblemException(
+        HttpStatus.BAD_REQUEST,
+        "site-domain-immutable",
+        "Domaine non modifiable",
+        "Le domaine d'un Site ne se modifie pas : le Plugin WP le retrouve grâce à lui",
+      );
     }
-    return { domain, name, description, features: readSlugs(fields.features) };
+    if ("clientId" in fields) {
+      throw invalidSite("clientId : un Site ne change pas de Client");
+    }
+    // absent : on garde le nom ; vide : refusé, un Site a toujours un nom
+    const name = readText(fields, "name", invalidSite);
+    if (name === null) throw invalidSite("name requis");
+    return {
+      name,
+      description: readDescription(fields),
+      features: readSlugs(fields.features),
+    };
   }
 }
 
@@ -344,13 +422,31 @@ function normalizeDomain(address: string) {
   return domain;
 }
 
-/** La liste `features` : absente → aucune ; sinon des slugs, sans doublon. */
+/** La description d'un Site : comme un champ texte, `DESCRIPTION_MAX` caractères au plus une fois nettoyée. */
+function readDescription(fields: Record<string, unknown>) {
+  const description = readText(fields, "description", invalidSite);
+  if (description && description.length > DESCRIPTION_MAX) {
+    throw invalidSite(`description : ${DESCRIPTION_MAX} caractères au plus`);
+  }
+  return description;
+}
+
+/** La liste `features` : absente → undefined ; sinon des slugs, sans doublon. */
 function readSlugs(value: unknown) {
-  if (value === undefined) return [];
+  if (value === undefined) return undefined;
   if (!Array.isArray(value) || !value.every((s) => typeof s === "string")) {
     throw invalidSite("features : liste de slugs attendue");
   }
   return [...new Set(value)];
+}
+
+function siteNotFound(id: number) {
+  return new ProblemException(
+    HttpStatus.NOT_FOUND,
+    "site-not-found",
+    "Site introuvable",
+    `Site ${id} introuvable`,
+  );
 }
 
 function invalidSite(detail: string) {

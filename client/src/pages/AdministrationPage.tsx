@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { API } from '../api.ts'
 
 type Feature = { slug: string; name: string }
@@ -36,8 +36,18 @@ const newSiteForm = (features: Feature[]): SiteFormValues => ({
   features: features.filter((f) => f.slug.startsWith('social.')).map((f) => f.slug),
 })
 
+const toSiteForm = (s: Site): SiteFormValues => ({
+  domain: s.domain,
+  name: s.name,
+  description: s.description ?? '',
+  features: s.features,
+})
+
 /** Le mot à taper pour supprimer un Client : « Boulangerie Martin » → boulangerie-martin. */
 const confirmationWord = (name: string) => name.trim().toLocaleLowerCase('fr').replace(/\s+/g, '-')
+
+/** Le mot à taper pour supprimer un Site : dev2.eness-dev.com → dev2-eness-dev-com. */
+const siteConfirmationWord = (domain: string) => domain.replace(/\./g, '-')
 
 // les erreurs de l'API, d'après leur `type` stable ; à défaut, le `detail` renvoyé par l'API
 // (`client-has-sites` et `site-domain-taken` passent par leur `detail`, qui donne le nombre de Sites
@@ -47,6 +57,7 @@ const MESSAGES: Record<string, string> = {
   'client-name-taken': 'Un Client porte déjà ce nom.',
   'client-siret-taken': 'Ce SIRET appartient déjà à un autre Client.',
   'client-not-found': "Ce Client n'existe plus : rechargez la page.",
+  'site-not-found': "Ce Site n'existe plus : rechargez la page.",
 }
 
 type Result<T> = { data: T } | { error: string }
@@ -56,6 +67,10 @@ type CardAction =
   | { id: number; kind: 'edit'; values: ClientFormValues }
   | { id: number; kind: 'delete'; word: string }
   | { id: number; kind: 'add-site'; values: SiteFormValues }
+  | { id: number; kind: 'edit-site'; site: Site; values: SiteFormValues }
+  | { id: number; kind: 'delete-site'; site: Site; word: string }
+
+const siteKinds: CardAction['kind'][] = ['edit-site', 'delete-site']
 
 /** Appel à l'API avec le cookie de session ; sans session, retour à la connexion puis ici. */
 async function api<T>(path: string, init: RequestInit = {}): Promise<Result<T>> {
@@ -138,13 +153,18 @@ function ClientForm(props: {
   )
 }
 
-/** Le formulaire d'ajout d'un Site : domaine (une URL collée est acceptée), nom, description, Fonctionnalités. */
+/**
+ * Le formulaire d'un Site : domaine (une URL collée est acceptée), nom, description, Fonctionnalités.
+ * En modification, le domaine est affiché grisé : il ne se modifie pas.
+ */
 function SiteForm(props: {
   values: SiteFormValues
   features: Feature[]
   onChange: (values: SiteFormValues) => void
   onSubmit: () => void
   onCancel: () => void
+  submitLabel: string
+  domainLocked?: boolean
 }) {
   const { values, onChange } = props
   const toggle = (slug: string, checked: boolean) =>
@@ -163,6 +183,7 @@ function SiteForm(props: {
         <input
           type="text"
           required
+          disabled={props.domainLocked}
           placeholder="exemple.fr"
           value={values.domain}
           onChange={(e) => onChange({ ...values, domain: e.target.value })}
@@ -194,7 +215,44 @@ function SiteForm(props: {
           Annuler
         </button>
         <button type="submit" className="rs-primary">
-          Ajouter le Site
+          {props.submitLabel}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * Une confirmation de suppression dans la carte : l'avertissement, puis le mot à taper.
+ * Le mot n'est vérifié qu'ici : l'API ne le reçoit pas.
+ */
+function ConfirmDelete(props: {
+  warning: ReactNode
+  word: string
+  value: string
+  onChange: (value: string) => void
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <form
+      className="rs-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (props.value === props.word) props.onConfirm()
+      }}
+    >
+      <div className="rs-wide rs-notice rs-notice-error">{props.warning}</div>
+      <label className="rs-wide">
+        Pour confirmer, tapez « {props.word} »
+        <input type="text" autoFocus value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+      </label>
+      <div className="rs-actions">
+        <button type="button" onClick={props.onCancel}>
+          Annuler
+        </button>
+        <button type="submit" className="rs-danger" disabled={props.value !== props.word}>
+          Supprimer définitivement
         </button>
       </div>
     </form>
@@ -266,6 +324,17 @@ export function AdministrationPage() {
     await finishAction(result, `Site ${'data' in result ? result.data.domain : values.domain} ajouté à « ${client.name} ».`)
   }
 
+  // le domaine n'est jamais envoyé : il ne se modifie pas
+  async function updateSite(site: Site, { name, description, features }: SiteFormValues) {
+    const result = await api<Site>(`/admin/sites/${site.id}`, sendJson('PATCH', { name, description, features }))
+    await finishAction(result, `Site ${site.domain} modifié.`)
+  }
+
+  async function deleteSite(site: Site) {
+    const result = await api<void>(`/admin/sites/${site.id}`, { method: 'DELETE' })
+    await finishAction(result, `Site ${site.domain} supprimé.`)
+  }
+
   const shown = clients?.filter((c) => c.name.toLocaleLowerCase('fr').includes(filter.trim().toLocaleLowerCase('fr')))
 
   return (
@@ -313,38 +382,20 @@ export function AdministrationPage() {
                   </div>
                 </div>
 
-                {open && cardError && <p className="rs-notice rs-notice-error">{cardError}</p>}
+                {/* l'erreur d'une action sur un Site s'affiche sous ce Site */}
+                {open && !siteKinds.includes(open.kind) && cardError && (
+                  <p className="rs-notice rs-notice-error">{cardError}</p>
+                )}
 
                 {open?.kind === 'delete' && (
-                  <form
-                    className="rs-form"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (open.word === word) deleteClient(client)
-                    }}
-                  >
-                    <p className="rs-wide rs-notice rs-notice-error">
-                      Supprimer ce Client supprime aussi ses Intégrations Meta et l'accès de ses Utilisateurs client.
-                      Ses Sites doivent avoir été supprimés avant.
-                    </p>
-                    <label className="rs-wide">
-                      Pour confirmer, tapez « {word} »
-                      <input
-                        type="text"
-                        autoFocus
-                        value={open.word}
-                        onChange={(e) => setAction({ ...open, word: e.target.value })}
-                      />
-                    </label>
-                    <div className="rs-actions">
-                      <button type="button" onClick={() => openAction(null)}>
-                        Annuler
-                      </button>
-                      <button type="submit" className="rs-danger" disabled={open.word !== word}>
-                        Supprimer définitivement
-                      </button>
-                    </div>
-                  </form>
+                  <ConfirmDelete
+                    warning="Supprimer ce Client supprime aussi ses Intégrations Meta et l'accès de ses Utilisateurs client. Ses Sites doivent avoir été supprimés avant."
+                    word={word}
+                    value={open.word}
+                    onChange={(value) => setAction({ ...open, word: value })}
+                    onConfirm={() => deleteClient(client)}
+                    onCancel={() => openAction(null)}
+                  />
                 )}
 
                 {open?.kind === 'edit' ? (
@@ -367,25 +418,86 @@ export function AdministrationPage() {
                       <p className="rs-muted">Aucun Site.</p>
                     ) : (
                       <ul className="rs-list">
-                        {client.sites.map((site) => (
-                          <li key={site.id}>
-                            <span>
-                              <strong>{site.name}</strong> <span className="rs-muted">{site.domain}</span>
-                              {site.description && <span className="rs-details rs-site-description">{site.description}</span>}
-                            </span>
-                            <span>
-                              {site.features.length === 0 ? (
-                                <span className="rs-muted">Aucune Fonctionnalité</span>
-                              ) : (
-                                site.features.map((slug) => (
-                                  <span key={slug} className="rs-tag">
-                                    {featureName(slug)}
+                        {client.sites.map((site) => {
+                          // l'action ouverte sur ce Site, s'il y en a une
+                          const siteAction =
+                            (open?.kind === 'edit-site' || open?.kind === 'delete-site') && open.site.id === site.id
+                              ? open
+                              : null
+                          return (
+                            <Fragment key={site.id}>
+                              <li>
+                                <span>
+                                  <strong>{site.name}</strong> <span className="rs-muted">{site.domain}</span>
+                                  {site.description && (
+                                    <span className="rs-details rs-site-description">{site.description}</span>
+                                  )}
+                                  <span className="rs-site-features">
+                                    {site.features.length === 0 ? (
+                                      <span className="rs-muted">Aucune Fonctionnalité</span>
+                                    ) : (
+                                      site.features.map((slug) => (
+                                        <span key={slug} className="rs-tag">
+                                          {featureName(slug)}
+                                        </span>
+                                      ))
+                                    )}
                                   </span>
-                                ))
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openAction({ id: client.id, kind: 'edit-site', site, values: toSiteForm(site) })
+                                  }
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rs-danger"
+                                  onClick={() => openAction({ id: client.id, kind: 'delete-site', site, word: '' })}
+                                >
+                                  Supprimer
+                                </button>
+                              </li>
+                              {siteAction && (
+                                <li className="rs-site-panel">
+                                  {cardError && <p className="rs-notice rs-notice-error">{cardError}</p>}
+                                  {siteAction.kind === 'edit-site' ? (
+                                    <SiteForm
+                                      values={siteAction.values}
+                                      features={features}
+                                      onChange={(values) => setAction({ ...siteAction, values })}
+                                      onSubmit={() => updateSite(site, siteAction.values)}
+                                      onCancel={() => openAction(null)}
+                                      submitLabel="Enregistrer"
+                                      domainLocked
+                                    />
+                                  ) : (
+                                    <ConfirmDelete
+                                      warning={
+                                        <>
+                                          Supprimer le Site {site.domain} :
+                                          <ul>
+                                            <li>déconnecte le Plugin WP installé sur ce Site ;</li>
+                                            <li>supprime l'historique de ses Publications ;</li>
+                                            <li>détache ses pages Meta, qui restent dans le Manager Digital ;</li>
+                                            <li>supprime les Packs et surcharges propres à ce Site.</li>
+                                          </ul>
+                                        </>
+                                      }
+                                      word={siteConfirmationWord(site.domain)}
+                                      value={siteAction.word}
+                                      onChange={(value) => setAction({ ...siteAction, word: value })}
+                                      onConfirm={() => deleteSite(site)}
+                                      onCancel={() => openAction(null)}
+                                    />
+                                  )}
+                                </li>
                               )}
-                            </span>
-                          </li>
-                        ))}
+                            </Fragment>
+                          )
+                        })}
                       </ul>
                     )}
                     {open?.kind === 'add-site' ? (
@@ -395,6 +507,7 @@ export function AdministrationPage() {
                         onChange={(values) => setAction({ ...open, values })}
                         onSubmit={() => createSite(client, open.values)}
                         onCancel={() => openAction(null)}
+                        submitLabel="Ajouter le Site"
                       />
                     ) : (
                       <div className="rs-actions">

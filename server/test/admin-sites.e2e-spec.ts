@@ -2,8 +2,13 @@ import type { INestApplication } from "@nestjs/common";
 import { DatabaseService } from "../src/core/database/database.service";
 import { createTestApp, resetDatabase } from "./support/app";
 import { loginAs } from "./support/auth";
-import { connectPlugin } from "./support/plugin";
-import { givenFeatures } from "./support/rights";
+import { asPlugin, connectPlugin } from "./support/plugin";
+import {
+  givenFeatures,
+  givenOverride,
+  givenPack,
+  givenSite,
+} from "./support/rights";
 
 describe("Administration : Sites (HTTP)", () => {
   let app: INestApplication;
@@ -227,6 +232,187 @@ describe("Administration : Sites (HTTP)", () => {
         "www.martin.fr",
       );
       expect(token).toEqual(expect.any(String));
+    });
+  });
+
+  describe("modification d'un Site", () => {
+    let siteId: number;
+
+    beforeEach(async () => {
+      siteId = (
+        await givenSite(db, clientA, "martin.fr", [
+          "social.read",
+          "social.publish",
+        ])
+      ).id;
+    });
+
+    /** PATCH du Site par l'agence, avec le statut attendu. */
+    async function patch(body: object, status: number) {
+      const alice = await loginAs(app, "alice@agence.fr");
+      return alice.patch(`/admin/sites/${siteId}`).send(body).expect(status);
+    }
+
+    it("modifie le nom et la description, sans toucher au domaine ni aux Fonctionnalités", async () => {
+      const res = await patch({
+        name: "  Site vitrine ",
+        description: "Le site principal",
+      }, 200);
+      expect(res.body).toEqual({
+        id: siteId,
+        domain: "martin.fr",
+        name: "Site vitrine",
+        description: "Le site principal",
+        features: ["social.publish", "social.read"],
+      });
+    });
+
+    it.each([
+      ["par une autre liste", ["ads.read"], ["ads.read"]],
+      ["par une liste vide", [], []],
+    ])("remplace entièrement les Fonctionnalités du Site %s", async (_, features, expected) => {
+      const res = await patch({ features }, 200);
+      expect(res.body.features).toEqual(expected);
+      expect(res.body.name).toBe("martin.fr");
+    });
+
+    it("efface la description envoyée null", async () => {
+      await db.site.update({
+        where: { id: siteId },
+        data: { description: "Ancienne" },
+      });
+      const res = await patch({ description: null }, 200);
+      expect(res.body.description).toBeNull();
+    });
+
+    it("refuse de modifier le domaine (400 site-domain-immutable)", async () => {
+      const res = await patch({ domain: "durand.fr", name: "Durand" }, 400);
+      expect(res.body).toMatchObject({ type: "site-domain-immutable" });
+      expect(
+        await db.site.findUniqueOrThrow({ where: { id: siteId } }),
+      ).toMatchObject({ domain: "martin.fr", name: "martin.fr" });
+    });
+
+    it("refuse de changer le Client du Site (400)", async () => {
+      const durand = await db.client.create({ data: { name: "Garage Durand" } });
+      const res = await patch({ clientId: durand.id }, 400);
+      expect(res.body).toMatchObject({ type: "site-invalid-request" });
+      expect(
+        (await db.site.findUniqueOrThrow({ where: { id: siteId } })).client_id,
+      ).toBe(clientA);
+    });
+
+    it.each([
+      ["un nom vide", { name: "  " }],
+      ["un nom null", { name: null }],
+      ["une description de plus de 1000 caractères", { description: "a".repeat(1001) }],
+      ["une Fonctionnalité inconnue", { features: ["inconnue.read"] }],
+      ["une Fonctionnalité d'Administration", { features: ["admin.clients"] }],
+    ])("refuse %s (400)", async (_, body) => {
+      const res = await patch(body, 400);
+      expect(res.body).toMatchObject({ type: "site-invalid-request" });
+      expect(
+        await db.site.findUniqueOrThrow({ where: { id: siteId } }),
+      ).toMatchObject({ name: "martin.fr", description: null });
+    });
+
+    it("renvoie un 404 site-not-found si le Site n'existe pas", async () => {
+      const alice = await loginAs(app, "alice@agence.fr");
+      const res = await alice
+        .patch("/admin/sites/99999")
+        .send({ name: "Martin" })
+        .expect(404);
+      expect(res.body).toMatchObject({ type: "site-not-found" });
+    });
+
+    it("est réservée à l'agence", async () => {
+      const marie = await loginAs(app, "marie@martin.fr");
+      const res = await marie
+        .patch(`/admin/sites/${siteId}`)
+        .send({ features: [] })
+        .expect(403);
+      expect(res.body).toMatchObject({ type: "agency-only" });
+    });
+
+    it("retirer une Fonctionnalité du Site la retire à ses Utilisateurs, sans toucher à leurs Packs", async () => {
+      const marie = await db.user.findUniqueOrThrow({
+        where: { email: "marie@martin.fr" },
+      });
+      await givenPack(db, marie.id, ["social.read", "social.publish"]);
+      const token = await connectPlugin(app, "marie@martin.fr", siteId, "martin.fr");
+      await asPlugin(app, token).get("/plugin/resources").expect(200);
+
+      await patch({ features: ["ads.read"] }, 200);
+
+      const res = await asPlugin(app, token).get("/plugin/resources").expect(403);
+      expect(res.body).toMatchObject({ type: "missing-feature" });
+      expect(await db.userPack.count({ where: { user_id: marie.id } })).toBe(1);
+    });
+  });
+
+  describe("suppression d'un Site", () => {
+    let siteId: number;
+
+    beforeEach(async () => {
+      siteId = (await givenSite(db, clientA, "martin.fr", ["social.read"])).id;
+    });
+
+    it("supprime le Site et ce qui en dépend ; ses Ressources restent, détachées", async () => {
+      const marie = await db.user.findUniqueOrThrow({
+        where: { email: "marie@martin.fr" },
+      });
+      await givenPack(db, marie.id, ["social.read"]); // sur tous ses Sites : reste
+      await givenPack(db, marie.id, ["social.read"], siteId); // propre au Site : part
+      await givenOverride(db, marie.id, "social.read", "ADD", siteId);
+      const token = await connectPlugin(app, "marie@martin.fr", siteId, "martin.fr");
+      const page = await db.resource.create({
+        data: {
+          provider: "META",
+          type: "FACEBOOK_PAGE",
+          external_id: "page-martin",
+          name: "Boulangerie Martin",
+          site_id: siteId,
+        },
+      });
+      await db.publication.create({
+        data: {
+          site_id: siteId,
+          article_id: "42",
+          article_url: "https://martin.fr/actu/42",
+          resource_id: page.id,
+          text: "Nouvelle fournée",
+        },
+      });
+
+      const alice = await loginAs(app, "alice@agence.fr");
+      await alice.delete(`/admin/sites/${siteId}`).expect(204);
+
+      expect(await db.site.count({ where: { id: siteId } })).toBe(0);
+      const where = { site_id: siteId };
+      expect(await db.siteFeature.count({ where })).toBe(0);
+      expect(await db.userPack.count({ where })).toBe(0);
+      expect(await db.userFeature.count({ where })).toBe(0);
+      expect(await db.pluginAuthorization.count({ where })).toBe(0);
+      expect(await db.pluginAuthorizationCode.count({ where })).toBe(0);
+      expect(await db.publication.count({ where })).toBe(0);
+      expect(await db.userPack.count({ where: { user_id: marie.id } })).toBe(1);
+      expect(
+        await db.resource.findUniqueOrThrow({ where: { id: page.id } }),
+      ).toMatchObject({ site_id: null });
+      await asPlugin(app, token).get("/plugin/resources").expect(401);
+    });
+
+    it("renvoie un 404 site-not-found si le Site n'existe pas", async () => {
+      const alice = await loginAs(app, "alice@agence.fr");
+      const res = await alice.delete("/admin/sites/99999").expect(404);
+      expect(res.body).toMatchObject({ type: "site-not-found" });
+    });
+
+    it("est réservée à l'agence", async () => {
+      const marie = await loginAs(app, "marie@martin.fr");
+      const res = await marie.delete(`/admin/sites/${siteId}`).expect(403);
+      expect(res.body).toMatchObject({ type: "agency-only" });
+      expect(await db.site.count({ where: { id: siteId } })).toBe(1);
     });
   });
 });
