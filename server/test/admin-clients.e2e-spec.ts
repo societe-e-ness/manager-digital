@@ -23,7 +23,10 @@ describe("Administration : Clients (HTTP)", () => {
           contact_email: "boulangerie@martin.fr",
           siret: "12345678901234",
           sites: {
-            create: [{ domain: "martin.fr" }, { domain: "boutique.martin.fr" }],
+            create: [
+              { domain: "martin.fr", name: "Martin" },
+              { domain: "boutique.martin.fr", name: "Boutique Martin" },
+            ],
           },
         },
       })
@@ -78,8 +81,20 @@ describe("Administration : Clients (HTTP)", () => {
         siret: "12345678901234",
         created_at: expect.any(String),
         sites: [
-          { id: expect.any(Number), domain: "boutique.martin.fr" },
-          { id: expect.any(Number), domain: "martin.fr" },
+          {
+            id: expect.any(Number),
+            domain: "boutique.martin.fr",
+            name: "Boutique Martin",
+            description: null,
+            features: [],
+          },
+          {
+            id: expect.any(Number),
+            domain: "martin.fr",
+            name: "Martin",
+            description: null,
+            features: [],
+          },
         ],
       },
     ]);

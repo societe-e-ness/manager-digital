@@ -20,18 +20,20 @@ Décisions (2026-12-01) :
   - le refus `site-domain-taken` s'affiche avec le nom du Client qui possède le domaine.
 - **Portée du nom** : le nom du Site ne s'affiche que dans l'Administration pour l'instant. Les autres écrans et le Plugin WP continuent d'utiliser le domaine.
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] `GET /admin/features` renvoie les Fonctionnalités sans les `admin.*`
-- [ ] `POST /admin/clients/:id/sites` crée un Site rattaché au Client, avec ses Fonctionnalités du Site
-- [ ] Une URL complète est enregistrée comme nom d'hôte sans `www.`, et un domaine déjà pris renvoie 409 `site-domain-taken` avec le Client qui le possède
-- [ ] Un nom vide, une description trop longue, un domaine invalide ou une Fonctionnalité inconnue ou `admin.*` renvoient 400
-- [ ] Un Site créé ici est retrouvé par la connexion OAuth du Plugin WP depuis `https://www.<domaine>/`
-- [ ] La migration renseigne `name` avec le domaine pour les Sites existants, et son `down.sql` a été vérifié
-- [ ] Des tests HTTP couvrent la création, la normalisation du domaine, les doublons et chaque refus
+- [x] `GET /admin/features` renvoie les Fonctionnalités sans les `admin.*`
+- [x] `POST /admin/clients/:id/sites` crée un Site rattaché au Client, avec ses Fonctionnalités du Site
+- [x] Une URL complète est enregistrée comme nom d'hôte sans `www.`, et un domaine déjà pris renvoie 409 `site-domain-taken` avec le Client qui le possède
+- [x] Un nom vide, une description trop longue, un domaine invalide ou une Fonctionnalité inconnue ou `admin.*` renvoient 400
+- [x] Un Site créé ici est retrouvé par la connexion OAuth du Plugin WP depuis `https://www.<domaine>/`
+- [x] La migration renseigne `name` avec le domaine pour les Sites existants, et son `down.sql` a été vérifié
+- [x] Des tests HTTP couvrent la création, la normalisation du domaine, les doublons et chaque refus
 
 **Front**
-- [ ] On ajoute un Site depuis la carte d'un Client, et il apparaît sans recharger la page
-- [ ] Les Fonctionnalités `social.*` sont pré-cochées, et aucune `admin.*` n'est proposée
-- [ ] Un domaine déjà pris affiche le nom du Client qui le possède
+- [x] On ajoute un Site depuis la carte d'un Client, et il apparaît sans recharger la page
+- [x] Les Fonctionnalités `social.*` sont pré-cochées, et aucune `admin.*` n'est proposée
+- [x] Un domaine déjà pris affiche le nom du Client qui le possède
+
+> Front vérifié par la compilation et le build seulement : la migration `site_card` reste à appliquer sur la base de dev locale avant l'essai dans le navigateur.

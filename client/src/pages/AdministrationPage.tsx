@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { API } from '../api.ts'
 
-type Site = { id: number; domain: string }
+type Feature = { slug: string; name: string }
+type Site = { id: number; domain: string; name: string; description: string | null; features: string[] }
 type Client = {
   id: number
   name: string
@@ -25,11 +26,22 @@ const toForm = (c: Client): ClientFormValues => ({
   siret: c.siret ?? '',
 })
 
+type SiteFormValues = { domain: string; name: string; description: string; features: string[] }
+
+/** Un nouveau Site : les Fonctionnalités social.* sont pré-cochées. */
+const newSiteForm = (features: Feature[]): SiteFormValues => ({
+  domain: '',
+  name: '',
+  description: '',
+  features: features.filter((f) => f.slug.startsWith('social.')).map((f) => f.slug),
+})
+
 /** Le mot à taper pour supprimer un Client : « Boulangerie Martin » → boulangerie-martin. */
 const confirmationWord = (name: string) => name.trim().toLocaleLowerCase('fr').replace(/\s+/g, '-')
 
 // les erreurs de l'API, d'après leur `type` stable ; à défaut, le `detail` renvoyé par l'API
-// (`client-has-sites` passe par son `detail`, qui donne le nombre de Sites)
+// (`client-has-sites` et `site-domain-taken` passent par leur `detail`, qui donne le nombre de Sites
+// ou le Client qui possède déjà le domaine)
 const MESSAGES: Record<string, string> = {
   'agency-only': "L'Administration est réservée à l'agence.",
   'client-name-taken': 'Un Client porte déjà ce nom.',
@@ -39,8 +51,11 @@ const MESSAGES: Record<string, string> = {
 
 type Result<T> = { data: T } | { error: string }
 
-/** L'action ouverte dans la carte d'un Client : son formulaire, ou la confirmation de suppression. */
-type CardAction = { id: number; kind: 'edit'; values: ClientFormValues } | { id: number; kind: 'delete'; word: string }
+/** L'action ouverte dans la carte d'un Client : son formulaire, la confirmation de suppression, ou l'ajout d'un Site. */
+type CardAction =
+  | { id: number; kind: 'edit'; values: ClientFormValues }
+  | { id: number; kind: 'delete'; word: string }
+  | { id: number; kind: 'add-site'; values: SiteFormValues }
 
 /** Appel à l'API avec le cookie de session ; sans session, retour à la connexion puis ici. */
 async function api<T>(path: string, init: RequestInit = {}): Promise<Result<T>> {
@@ -123,9 +138,73 @@ function ClientForm(props: {
   )
 }
 
+/** Le formulaire d'ajout d'un Site : domaine (une URL collée est acceptée), nom, description, Fonctionnalités. */
+function SiteForm(props: {
+  values: SiteFormValues
+  features: Feature[]
+  onChange: (values: SiteFormValues) => void
+  onSubmit: () => void
+  onCancel: () => void
+}) {
+  const { values, onChange } = props
+  const toggle = (slug: string, checked: boolean) =>
+    onChange({ ...values, features: checked ? [...values.features, slug] : values.features.filter((s) => s !== slug) })
+
+  return (
+    <form
+      className="rs-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        props.onSubmit()
+      }}
+    >
+      <label>
+        Domaine *
+        <input
+          type="text"
+          required
+          placeholder="exemple.fr"
+          value={values.domain}
+          onChange={(e) => onChange({ ...values, domain: e.target.value })}
+        />
+      </label>
+      <label>
+        Nom *
+        <input type="text" required value={values.name} onChange={(e) => onChange({ ...values, name: e.target.value })} />
+      </label>
+      <label className="rs-wide">
+        Description
+        <textarea
+          maxLength={1000}
+          value={values.description}
+          onChange={(e) => onChange({ ...values, description: e.target.value })}
+        />
+      </label>
+      <fieldset className="rs-checks">
+        <legend>Fonctionnalités du Site</legend>
+        {props.features.map((f) => (
+          <label key={f.slug}>
+            <input type="checkbox" checked={values.features.includes(f.slug)} onChange={(e) => toggle(f.slug, e.target.checked)} />
+            {f.name}
+          </label>
+        ))}
+      </fieldset>
+      <div className="rs-actions">
+        <button type="button" onClick={props.onCancel}>
+          Annuler
+        </button>
+        <button type="submit" className="rs-primary">
+          Ajouter le Site
+        </button>
+      </div>
+    </form>
+  )
+}
+
 /** Administration, réservée à l'agence : les Clients et leurs Sites. */
 export function AdministrationPage() {
   const [clients, setClients] = useState<Client[] | null>(null)
+  const [features, setFeatures] = useState<Feature[]>([])
   const [filter, setFilter] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
@@ -142,7 +221,13 @@ export function AdministrationPage() {
 
   useEffect(() => {
     reload()
+    // les Fonctionnalités qu'on peut ouvrir sur un Site ne changent pas pendant la visite
+    api<Feature[]>('/admin/features').then((r) =>
+      'data' in r ? setFeatures(r.data) : setNotice({ ok: false, text: r.error }),
+    )
   }, [])
+
+  const featureName = (slug: string) => features.find((f) => f.slug === slug)?.name ?? slug
 
   async function createClient() {
     const result = await api<Client>('/admin/clients', sendJson('POST', form))
@@ -174,6 +259,11 @@ export function AdministrationPage() {
   async function deleteClient(client: Client) {
     const result = await api<void>(`/admin/clients/${client.id}`, { method: 'DELETE' })
     await finishAction(result, `Client « ${client.name} » supprimé.`)
+  }
+
+  async function createSite(client: Client, values: SiteFormValues) {
+    const result = await api<Site>(`/admin/clients/${client.id}/sites`, sendJson('POST', values))
+    await finishAction(result, `Site ${'data' in result ? result.data.domain : values.domain} ajouté à « ${client.name} ».`)
   }
 
   const shown = clients?.filter((c) => c.name.toLocaleLowerCase('fr').includes(filter.trim().toLocaleLowerCase('fr')))
@@ -279,10 +369,42 @@ export function AdministrationPage() {
                       <ul className="rs-list">
                         {client.sites.map((site) => (
                           <li key={site.id}>
-                            <span>{site.domain}</span>
+                            <span>
+                              <strong>{site.name}</strong> <span className="rs-muted">{site.domain}</span>
+                              {site.description && <span className="rs-details rs-site-description">{site.description}</span>}
+                            </span>
+                            <span>
+                              {site.features.length === 0 ? (
+                                <span className="rs-muted">Aucune Fonctionnalité</span>
+                              ) : (
+                                site.features.map((slug) => (
+                                  <span key={slug} className="rs-tag">
+                                    {featureName(slug)}
+                                  </span>
+                                ))
+                              )}
+                            </span>
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {open?.kind === 'add-site' ? (
+                      <SiteForm
+                        values={open.values}
+                        features={features}
+                        onChange={(values) => setAction({ ...open, values })}
+                        onSubmit={() => createSite(client, open.values)}
+                        onCancel={() => openAction(null)}
+                      />
+                    ) : (
+                      <div className="rs-actions">
+                        <button
+                          type="button"
+                          onClick={() => openAction({ id: client.id, kind: 'add-site', values: newSiteForm(features) })}
+                        >
+                          Ajouter un Site
+                        </button>
+                      </div>
                     )}
                   </>
                 )}

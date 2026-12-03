@@ -2,6 +2,23 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client";
 import { DatabaseService } from "../database/database.service";
 import { ProblemException } from "../common/problems/problem.exception";
+import { domainVariants, isSiteDomain, siteDomain } from "../common/domain";
+import {
+  ADMIN_FEATURE_PREFIX,
+  isAdminFeature,
+} from "../authorization/admin-features";
+
+/** Ce que l'Administration montre d'un Site ; ses Fonctionnalités sont mises à plat par `toSiteView`. */
+const SITE_VIEW = {
+  id: true,
+  domain: true,
+  name: true,
+  description: true,
+  features: {
+    select: { feature: { select: { slug: true } } },
+    orderBy: { feature: { slug: "asc" } },
+  },
+} as const;
 
 /** Ce que l'Administration montre d'un Client : ses informations et ses Sites. */
 const CLIENT_VIEW = {
@@ -13,8 +30,22 @@ const CLIENT_VIEW = {
   address: true,
   siret: true,
   created_at: true,
-  sites: { select: { id: true, domain: true }, orderBy: { domain: "asc" } },
+  sites: { select: SITE_VIEW, orderBy: { domain: "asc" } },
 } as const;
+
+type WithFeatures = { features: { feature: { slug: string } }[] };
+
+/** Les Fonctionnalités du Site en liste de slugs. */
+function toSiteView<S extends WithFeatures>({ features, ...site }: S) {
+  return { ...site, features: features.map((f) => f.feature.slug) };
+}
+
+function toClientView<C extends { sites: WithFeatures[] }>({
+  sites,
+  ...client
+}: C) {
+  return { ...client, sites: sites.map((s) => toSiteView(s)) };
+}
 
 /** Les informations d'un Client saisies dans l'Administration, une fois nettoyées. */
 export interface ClientInput {
@@ -26,21 +57,32 @@ export interface ClientInput {
   siret: string | null;
 }
 
+/** Un Site saisi dans l'Administration, une fois nettoyé : `domain` normalisé, `features` en slugs. */
+export interface SiteInput {
+  domain: string;
+  name: string;
+  description: string | null;
+  features: string[];
+}
+
 /** Clients et Sites : ce qui existe dans le Manager Digital (Administration, réservée à l'agence). */
 @Injectable()
 export class AccountsService {
   constructor(private readonly db: DatabaseService) {}
 
-  listClients() {
-    return this.db.client.findMany({
+  async listClients() {
+    const clients = await this.db.client.findMany({
       select: CLIENT_VIEW,
       orderBy: { name: "asc" },
     });
+    return clients.map((c) => toClientView(c));
   }
 
   async createClient(input: ClientInput) {
     try {
-      return await this.db.client.create({ data: input, select: CLIENT_VIEW });
+      return toClientView(
+        await this.db.client.create({ data: input, select: CLIENT_VIEW }),
+      );
     } catch (e) {
       throw (await this.clientConflict(input, e)) ?? e;
     }
@@ -49,14 +91,15 @@ export class AccountsService {
   /** Un champ absent (`undefined`) n'est pas modifié, un champ `null` est effacé. */
   async updateClient(id: number, input: Partial<ClientInput>) {
     try {
-      return await this.db.client.update({
-        where: { id },
-        data: input,
-        select: CLIENT_VIEW,
-      });
+      return toClientView(
+        await this.db.client.update({
+          where: { id },
+          data: input,
+          select: CLIENT_VIEW,
+        }),
+      );
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025")
-        throw clientNotFound(id);
+      if (isPrismaError(e, "P2025")) throw clientNotFound(id);
       throw (await this.clientConflict(input, e, id)) ?? e;
     }
   }
@@ -97,10 +140,7 @@ export class AccountsService {
     e: unknown,
     exceptId?: number,
   ) {
-    if (
-      !(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
-    )
-      return null;
+    if (!isPrismaError(e, "P2002")) return null;
     if (
       input.siret &&
       (await this.db.client.findFirst({
@@ -136,17 +176,11 @@ export class AccountsService {
     body: unknown,
     { partial = false } = {},
   ): Partial<ClientInput> {
-    const fields = (
-      typeof body === "object" && body !== null ? body : {}
-    ) as Record<string, unknown>;
+    const fields = asFields(body);
     // absent → undefined en modification (null en création) ; null ou vide → null ; sinon le texte nettoyé
     const text = (key: string) => {
-      const value = fields[key];
-      if (value === undefined) return partial ? undefined : null;
-      if (value === null) return null;
-      if (typeof value !== "string")
-        throw invalidClient(`${key} : texte attendu`);
-      return value.trim() || null;
+      const value = readText(fields, key, invalidClient);
+      return value === undefined && !partial ? null : value;
     };
 
     // absent en modification : on garde le nom ; vide : refusé, un Client a toujours un nom
@@ -170,10 +204,163 @@ export class AccountsService {
       siret,
     };
   }
+
+  // --- Sites ---------------------------------------------------------------
+
+  /** Les Fonctionnalités qu'on peut ouvrir sur un Site : toutes, sauf celles d'Administration. */
+  async listFeatures() {
+    const features = await this.db.feature.findMany({
+      where: { NOT: { slug: { startsWith: ADMIN_FEATURE_PREFIX } } },
+      select: { slug: true, label: true },
+      orderBy: { slug: "asc" },
+    });
+    // `label` en base, `name` dans l'API, comme le nom d'un Client ou d'un Site
+    return features.map(({ slug, label }) => ({ slug, name: label }));
+  }
+
+  async createSite(clientId: number, input: SiteInput) {
+    // la requête d'abord (400), le Client ensuite (404), puis le domaine (409)
+    const features = await this.siteFeatures(input.features);
+    const client = await this.db.client.findUnique({
+      where: { id: clientId },
+      select: { id: true },
+    });
+    if (!client) throw clientNotFound(clientId);
+    // l'index unique ne voit pas un ancien Site enregistré en www. : on le cherche avant
+    const taken = await this.domainTaken(input.domain);
+    if (taken) throw taken;
+    try {
+      const site = await this.db.site.create({
+        data: {
+          domain: input.domain,
+          name: input.name,
+          description: input.description,
+          client_id: clientId,
+          features: { create: features.map((f) => ({ feature_id: f.id })) },
+        },
+        select: SITE_VIEW,
+      });
+      return toSiteView(site);
+    } catch (e) {
+      // un Site créé entre-temps avec le même domaine
+      if (isPrismaError(e, "P2002")) throw (await this.domainTaken(input.domain)) ?? e;
+      throw e;
+    }
+  }
+
+  /** Les Fonctionnalités du Site demandées, toutes connues et aucune d'Administration (400 sinon). */
+  private async siteFeatures(slugs: string[]) {
+    const admin = slugs.filter(isAdminFeature);
+    if (admin.length > 0) {
+      throw invalidSite(
+        `features : ${admin.join(", ")} relève de l'Administration, jamais d'un Site`,
+      );
+    }
+    const found = await this.db.feature.findMany({
+      where: { slug: { in: slugs } },
+      select: { id: true, slug: true },
+    });
+    const unknown = slugs.filter((s) => !found.some((f) => f.slug === s));
+    if (unknown.length > 0) {
+      throw invalidSite(`features : Fonctionnalité inconnue (${unknown.join(", ")})`);
+    }
+    return found;
+  }
+
+  /** Le 409 d'un domaine déjà pris (avec ou sans www.), avec le Client qui le possède ; null s'il est libre. */
+  private async domainTaken(domain: string) {
+    const owner = await this.db.site.findFirst({
+      where: { domain: { in: domainVariants(domain) } },
+      select: { client: { select: { id: true, name: true } } },
+    });
+    if (!owner) return null;
+    return new ProblemException(
+      HttpStatus.CONFLICT,
+      "site-domain-taken",
+      "Domaine déjà utilisé",
+      `Le domaine ${domain} est déjà un Site du Client « ${owner.client.name} »`,
+      { clientId: owner.client.id, clientName: owner.client.name },
+    );
+  }
+
+  /** Lit le corps d'une création de Site : domaine normalisé, nom requis, Fonctionnalités en slugs. */
+  parseSiteInput(body: unknown): SiteInput {
+    const fields = asFields(body);
+    const rawDomain = readText(fields, "domain", invalidSite);
+    if (!rawDomain) throw invalidSite("domain requis");
+    const domain = normalizeDomain(rawDomain);
+    const name = readText(fields, "name", invalidSite);
+    if (!name) throw invalidSite("name requis");
+    const description = readText(fields, "description", invalidSite) ?? null;
+    if (description && description.length > DESCRIPTION_MAX) {
+      throw invalidSite(`description : ${DESCRIPTION_MAX} caractères au plus`);
+    }
+    return { domain, name, description, features: readSlugs(fields.features) };
+  }
 }
 
 /** Volontairement simple : une seule @, rien de vide autour, un point dans le domaine. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const DESCRIPTION_MAX = 1000;
+
+/** P2002 : violation d'unicité ; P2025 : enregistrement introuvable. */
+function isPrismaError(e: unknown, code: "P2002" | "P2025") {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
+}
+
+/** Le corps d'une requête, vu comme un objet (vide s'il n'en est pas un). */
+function asFields(body: unknown) {
+  return (typeof body === "object" && body !== null ? body : {}) as Record<
+    string,
+    unknown
+  >;
+}
+
+/** Un champ texte du corps : absent → undefined, null ou vide → null, sinon nettoyé des espaces en bord. */
+function readText(
+  fields: Record<string, unknown>,
+  key: string,
+  invalid: (detail: string) => ProblemException,
+) {
+  const value = fields[key];
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") throw invalid(`${key} : texte attendu`);
+  return value.trim() || null;
+}
+
+/** Une adresse collée ramenée au domaine du Site, qui doit être un nom d'hôte valide. */
+function normalizeDomain(address: string) {
+  let domain: string;
+  try {
+    domain = siteDomain(address);
+  } catch {
+    throw invalidSite(`domain : « ${address} » n'est pas une adresse valide`);
+  }
+  if (!isSiteDomain(domain)) {
+    throw invalidSite(`domain : « ${domain} » n'est pas un nom de domaine valide`);
+  }
+  return domain;
+}
+
+/** La liste `features` : absente → aucune ; sinon des slugs, sans doublon. */
+function readSlugs(value: unknown) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((s) => typeof s === "string")) {
+    throw invalidSite("features : liste de slugs attendue");
+  }
+  return [...new Set(value)];
+}
+
+function invalidSite(detail: string) {
+  return new ProblemException(
+    HttpStatus.BAD_REQUEST,
+    "site-invalid-request",
+    "Site invalide",
+    detail,
+  );
+}
 
 function clientNotFound(id: number) {
   return new ProblemException(

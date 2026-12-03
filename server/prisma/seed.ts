@@ -7,6 +7,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { isAdminFeature } from "../src/core/authorization/admin-features";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -15,6 +16,7 @@ const prisma = new PrismaClient({
 const AGENCY_USER = { email: "i.clement@eness.fr", name: "Ismaël Clément" };
 const CLIENT_NAME = "Client test";
 const SITE_DOMAIN = "site-test.fr";
+const SITE_NAME = "Site test";
 
 // slug au format domaine.action
 const FEATURES = [
@@ -46,7 +48,7 @@ async function main() {
   const site = await prisma.site.upsert({
     where: { domain: SITE_DOMAIN },
     update: { client_id: client.id },
-    create: { domain: SITE_DOMAIN, client_id: client.id },
+    create: { domain: SITE_DOMAIN, name: SITE_NAME, client_id: client.id },
   });
 
   // --- Rattachement utilisateur ↔ client
@@ -65,7 +67,7 @@ async function main() {
     });
 
     // Fonctionnalité du Site de test (le plafond des droits), sauf l'Administration
-    if (!slug.startsWith("admin.")) {
+    if (!isAdminFeature(slug)) {
       await prisma.siteFeature.upsert({
         where: { site_id_feature_id: { site_id: site.id, feature_id: feature.id } },
         update: {},

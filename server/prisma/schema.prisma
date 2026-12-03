@@ -63,10 +63,12 @@ model Client {
 }
 
 model Site {
-  id         Int      @id @default(autoincrement())
-  domain     String   @unique
-  client_id  Int
-  created_at DateTime @default(now())
+  id          Int      @id @default(autoincrement())
+  domain      String   @unique // nom d'hôte sans www. ; le Plugin WP retrouve son Site grâce à lui
+  name        String // affiché dans l'Administration seulement (pour l'instant)
+  description String? // 1000 caractères au plus (contrôlé par l'API)
+  client_id   Int
+  created_at  DateTime @default(now())
 
   client Client @relation(fields: [client_id], references: [id], onDelete: Cascade)
 
