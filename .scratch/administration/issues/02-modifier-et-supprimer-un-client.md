@@ -16,17 +16,19 @@ Décisions (2026-12-01) :
   - le mot de confirmation n'est vérifié que dans l'interface, l'API ne le reçoit pas ;
   - le refus `client-has-sites` s'affiche dans la carte.
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] `PATCH /admin/clients/:id` modifie un ou plusieurs champs et renvoie le Client à jour
-- [ ] Un nom ou un SIRET déjà pris par un autre Client renvoie 409. Renvoyer ses propres valeurs ne provoque pas d'erreur
-- [ ] `DELETE /admin/clients/:id` supprime un Client sans Site, ainsi que ses liens Utilisateur–Client et ses Intégrations
-- [ ] Un Client qui a des Sites n'est pas supprimé : 409 `client-has-sites`
-- [ ] Un id inconnu renvoie 404 `client-not-found`, et un Utilisateur client 403 `agency-only`
-- [ ] Des tests HTTP couvrent la modification, les doublons, la suppression et le refus
+- [x] `PATCH /admin/clients/:id` modifie un ou plusieurs champs et renvoie le Client à jour
+- [x] Un nom ou un SIRET déjà pris par un autre Client renvoie 409. Renvoyer ses propres valeurs ne provoque pas d'erreur
+- [x] `DELETE /admin/clients/:id` supprime un Client sans Site, ainsi que ses liens Utilisateur–Client et ses Intégrations
+- [x] Un Client qui a des Sites n'est pas supprimé : 409 `client-has-sites`
+- [x] Un id inconnu renvoie 404 `client-not-found`, et un Utilisateur client 403 `agency-only`
+- [x] Des tests HTTP couvrent la modification, les doublons, la suppression et le refus
 
 **Front**
-- [ ] On modifie un Client depuis sa carte, et la carte se met à jour sans recharger la page
-- [ ] La suppression n'est possible qu'après avoir tapé le bon mot de confirmation, et le Client disparaît de la liste
-- [ ] La confirmation mentionne la suppression des Intégrations Meta, et le refus « le Client a des Sites » s'affiche clairement
+- [x] On modifie un Client depuis sa carte, et la carte se met à jour sans recharger la page
+- [x] La suppression n'est possible qu'après avoir tapé le bon mot de confirmation, et le Client disparaît de la liste
+- [x] La confirmation mentionne la suppression des Intégrations Meta, et le refus « le Client a des Sites » s'affiche clairement
+
+> Front vérifié par la compilation et le build seulement : pas d'essai dans le navigateur, le serveur de dev visant la base Supabase distante. À essayer à la main une fois la base locale de développement en place.

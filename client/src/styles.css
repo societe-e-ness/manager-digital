@@ -71,3 +71,22 @@
 .rs-form .rs-actions { grid-column: 1 / -1; }
 .rs-filter { width: 100%; margin-bottom: 1.25rem; box-sizing: border-box; }
 .rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }
+
+/* Sites dans la carte d'un Client (lignes cliquables), et cases à cocher des Fonctionnalités du Site */
+.rs-list li.rs-site-row { padding: 0.15rem 0; }
+.rs .rs-site-row button { flex: 1; display: flex; align-items: baseline; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; background: none; font-size: 1rem; text-align: left; }
+.rs .rs-site-row button:hover { background: #f9fafb; }
+.rs .rs-site-row button::after { content: "›"; margin-left: auto; color: #9ca3af; }
+.rs-form .rs-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0; padding: 0; border: 0; }
+.rs-form .rs-checks legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #4b5563; }
+.rs-form .rs-checks label { flex-direction: row; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: #1f2937; }
+.rs-site-features { margin: 0 0 1rem; }
+.rs-notice ul { margin: 0.35rem 0 0; padding-left: 1.25rem; }
+.rs input:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }
+
+/* Modale d'un Site : un <dialog> natif. Le cadre n'a pas de marge intérieure, pour qu'un clic sur le cadre
+   lui-même soit forcément un clic sur le fond. */
+.rs-modal { width: min(640px, calc(100vw - 2rem)); padding: 0; border: 0; border-radius: 10px; color: inherit; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+.rs-modal::backdrop { background: rgb(17 24 39 / 0.45); }
+.rs-modal-body { padding: 1.25rem; }
+.rs-modal-body > .rs-notice { margin: 0 0 0.75rem; }
