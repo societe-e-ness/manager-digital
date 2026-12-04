@@ -2,10 +2,11 @@ import { HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash } from "node:crypto";
 import type { AuthenticatedUser } from "../auth/auth.service";
-import { newToken, sha256 } from "../crypto/tokens";
+import { newToken, sha256 } from "../common/crypto/tokens";
+import { domainVariants, siteDomain } from "../common/domain";
 import { DatabaseService } from "../database/database.service";
-import { ProblemException } from "../problems/problem.exception";
-import { RightsService } from "../rights/rights.service";
+import { ProblemException } from "../common/problems/problem.exception";
+import { RightsService } from "../authorization/rights.service";
 
 /** Le seul client OAuth : le Plugin WP, client public (pas de secret, PKCE obligatoire). */
 export const PLUGIN_CLIENT_ID = "wp-plugin";
@@ -254,10 +255,9 @@ export class PluginAuthService {
   }
 }
 
-/** Les domaines de Site qui correspondent à une URL de retour (avec ou sans www.). */
+/** Les domaines de Site qui correspondent à une URL de retour (normalisée comme dans l'Administration). */
 function domainCandidates(redirectUri: string) {
-  const host = new URL(redirectUri).hostname.toLowerCase().replace(/^www\./, "");
-  return [host, `www.${host}`];
+  return domainVariants(siteDomain(redirectUri));
 }
 
 /** Ajoute des paramètres à l'URL de retour du Plugin WP (en gardant les siens). */

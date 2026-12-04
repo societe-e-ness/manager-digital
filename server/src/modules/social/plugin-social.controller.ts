@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, UseGuards } from "@nestjs/common";
-import { Public } from "../auth/session.guard";
-import { IntegrationsService } from "../integrations/integrations.service";
-import type { PluginPrincipal } from "../plugin-auth/plugin-auth.service";
-import { CurrentPlugin, PluginTokenGuard, RequiresAnyFeature } from "../plugin-auth/plugin-token.guard";
-import { Features } from "../rights/rights.service";
+import { Public } from "../../core/auth/session.guard";
+import { IntegrationsService } from "../../core/integrations/integrations.service";
+import type { PluginPrincipal } from "../../core/plugin-auth/plugin-auth.service";
+import { CurrentPlugin, PluginTokenGuard, RequiresAnyFeature } from "../../core/plugin-auth/plugin-token.guard";
+import { Features } from "../../core/authorization/rights.service";
 import { BroadcastService } from "./broadcast.service";
 import { PublicationsFeedService } from "./publications-feed.service";
 

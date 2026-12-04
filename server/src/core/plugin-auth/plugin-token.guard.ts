@@ -1,8 +1,8 @@
 import { CanActivate, createParamDecorator, ExecutionContext, HttpStatus, Injectable, SetMetadata } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
-import { ProblemException } from "../problems/problem.exception";
-import { missingFeature, RightsService } from "../rights/rights.service";
+import { ProblemException } from "../common/problems/problem.exception";
+import { missingFeature, RightsService } from "../authorization/rights.service";
 import { PluginAuthService, type PluginPrincipal } from "./plugin-auth.service";
 
 type PluginRequest = Request & { plugin: PluginPrincipal };

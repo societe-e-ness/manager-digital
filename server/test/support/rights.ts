@@ -7,7 +7,7 @@ export async function givenFeatures(db: DatabaseService, slugs: string[]) {
 
 /** Un Site d'un Client, dont le plafond autorise les Fonctionnalités données. */
 export async function givenSite(db: DatabaseService, clientId: number, domain: string, features: string[] = []) {
-  const site = await db.site.create({ data: { domain, client_id: clientId } });
+  const site = await db.site.create({ data: { domain, name: domain, client_id: clientId } });
   for (const feature of await givenFeatures(db, features)) {
     await db.siteFeature.create({ data: { site_id: site.id, feature_id: feature.id } });
   }

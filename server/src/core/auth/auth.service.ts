@@ -1,9 +1,9 @@
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { LoginMethod, Session, User, UserType } from "../../generated/prisma/client";
-import { newToken, sha256 } from "../crypto/tokens";
+import { newToken, sha256 } from "../common/crypto/tokens";
 import { DatabaseService } from "../database/database.service";
-import { ProblemException } from "../problems/problem.exception";
+import { ProblemException } from "../common/problems/problem.exception";
 import { MagicLinkSender } from "./magic-link.sender";
 import { safeReturnTo, SsoService, type SsoIdentity } from "./sso.service";
 

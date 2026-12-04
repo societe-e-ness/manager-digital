@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { API } from '../api.ts'
-import './ReseauxSociauxPage.css'
 
 type Site = { id: number; domain: string }
 type Client = { id: number; name: string; sites: Site[] }

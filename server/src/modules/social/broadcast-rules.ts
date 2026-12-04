@@ -1,5 +1,5 @@
 import type { ResourceType } from "../../generated/prisma/client";
-import { INSTAGRAM_PUBLISH_SCOPES, PAGE_PUBLISH_SCOPES } from "../integrations/meta.service";
+import { INSTAGRAM_PUBLISH_SCOPES, PAGE_PUBLISH_SCOPES } from "../../core/integrations/meta.service";
 
 /** Un refus prévisible : un `type` stable (le Plugin WP s'appuie dessus), une explication, et ses précisions. */
 export interface Refusal {

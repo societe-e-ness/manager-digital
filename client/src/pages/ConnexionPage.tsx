@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { API } from '../api.ts'
-// même style minimal que la page Réseaux sociaux (classes .rs)
-import './ReseauxSociauxPage.css'
 
 // le seul message qui n'est pas une erreur
 const LINK_SENT = 'Si cet email est connu, un lien de connexion vient de vous être envoyé.'

@@ -1,10 +1,10 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma, type Integration, type IntegrationStatus, type Resource, type ResourceType } from "../../generated/prisma/client";
-import { decrypt, encrypt, encryptionKey } from "../crypto/encryption";
+import { decrypt, encrypt, encryptionKey } from "../common/crypto/encryption";
 import { DatabaseService } from "../database/database.service";
-import { ProblemException } from "../problems/problem.exception";
-import type { VisibleClients } from "../rights/rights.service";
+import { ProblemException } from "../common/problems/problem.exception";
+import type { VisibleClients } from "../authorization/rights.service";
 
 /** Une ressource telle que MetaService la renvoie, avant écriture en base. */
 export interface ResourceInput {
@@ -353,7 +353,7 @@ export class IntegrationsService {
     };
   }
 
-  // --- Chiffrement AES-256-GCM (voir core/crypto) --------------------------
+  // --- Chiffrement AES-256-GCM (voir core/common/crypto) -------------------
 
   encrypt(plain: string) {
     return encrypt(this.encryptionKey, plain);

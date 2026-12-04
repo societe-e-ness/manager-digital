@@ -3,8 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import type * as Jose from "jose";
 import type * as OpenIdClient from "openid-client";
 import type { UserType } from "../../generated/prisma/client";
-import { decrypt, encrypt, encryptionKey } from "../crypto/encryption";
-import { ProblemException } from "../problems/problem.exception";
+import { decrypt, encrypt, encryptionKey } from "../common/crypto/encryption";
+import { ProblemException } from "../common/problems/problem.exception";
 
 // jose et openid-client sont des modules ESM uniquement : chargés par import(), qui fonctionne
 // depuis du CommonJS partout, alors qu'un require() de module ESM est refusé par certains

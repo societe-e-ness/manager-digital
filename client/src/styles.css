@@ -1,0 +1,92 @@
+/* Feuille commune à toutes les pages, importée une fois dans main.tsx : le strict minimum pour être lisible.
+   Préfixe .rs hérité de la page Réseaux sociaux, gardé pour ne pas retoucher le JSX. */
+
+.rs {
+  max-width: 880px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+}
+
+.rs h1 { margin: 0.5rem 0 1.5rem; }
+.rs h2 { margin: 0; font-size: 1.05rem; }
+.rs-back { color: #6b7280; text-decoration: none; font-size: 0.9rem; }
+.rs-muted { color: #6b7280; }
+
+.rs-client { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1.25rem; font-weight: 600; }
+
+.rs-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+.rs-card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+.rs-card-head:last-child { margin-bottom: 0; } /* carte réduite à son en-tête (page d'accueil) */
+.rs-card > h2 { margin-bottom: 0.75rem; }
+
+.rs-list { list-style: none; margin: 0; padding: 0; }
+.rs-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid #f3f4f6; }
+.rs-list li > span:first-child { flex: 1; }
+
+.rs-table { width: 100%; border-collapse: collapse; }
+.rs-table td { padding: 0.6rem 0.5rem; border-top: 1px solid #f3f4f6; vertical-align: middle; }
+.rs-table td:last-child { text-align: right; }
+.rs-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+.rs button, .rs select, .rs input[type="email"], .rs input[type="text"], .rs input[type="search"], .rs input[type="tel"], .rs textarea {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.rs button:hover, .rs select:hover { border-color: #9ca3af; }
+.rs textarea, .rs input:not([type="radio"]):not([type="checkbox"]) { cursor: text; }
+.rs .rs-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.rs .rs-primary:hover { background: #1d4ed8; }
+.rs .rs-danger { color: #b91c1c; }
+.rs button:disabled { opacity: 0.5; cursor: not-allowed; }
+.rs-actions input { flex: 1; cursor: text; } /* champ email de la page de connexion */
+.rs-list + .rs-actions { margin-top: 0.75rem; } /* boutons sous une liste (page d'autorisation) */
+
+.rs-tag { display: inline-block; margin-right: 0.35rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.8rem; background: #f3f4f6; color: #4b5563; }
+.rs-tag-ok { background: #dcfce7; color: #166534; }
+.rs-tag-warn { background: #fef3c7; color: #92400e; }
+
+.rs-notice { padding: 0.6rem 0.9rem; border-radius: 8px; }
+.rs-notice-ok { background: #ecfdf5; color: #065f46; }
+.rs-notice-error { background: #fef2f2; color: #991b1b; }
+
+/* Formulaires de l'Administration : libellé au-dessus du champ, deux colonnes sur grand écran */
+.rs-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem 1rem; }
+.rs-form label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: #4b5563; }
+.rs-form .rs-wide { grid-column: 1 / -1; }
+.rs-form textarea { min-height: 3.5rem; resize: vertical; }
+.rs-form .rs-actions { grid-column: 1 / -1; }
+.rs-filter { width: 100%; margin-bottom: 1.25rem; box-sizing: border-box; }
+.rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }
+
+/* Sites dans la carte d'un Client (lignes cliquables), et cases à cocher des Fonctionnalités du Site */
+.rs-list li.rs-site-row { padding: 0.15rem 0; }
+.rs .rs-site-row button { flex: 1; display: flex; align-items: baseline; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; background: none; font-size: 1rem; text-align: left; }
+.rs .rs-site-row button:hover { background: #f9fafb; }
+.rs .rs-site-row button::after { content: "›"; margin-left: auto; color: #9ca3af; }
+.rs-form .rs-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0; padding: 0; border: 0; }
+.rs-form .rs-checks legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #4b5563; }
+.rs-form .rs-checks label { flex-direction: row; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: #1f2937; }
+.rs-site-features { margin: 0 0 1rem; }
+.rs-notice ul { margin: 0.35rem 0 0; padding-left: 1.25rem; }
+.rs input:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }
+
+/* Modale d'un Site : un <dialog> natif. Le cadre n'a pas de marge intérieure, pour qu'un clic sur le cadre
+   lui-même soit forcément un clic sur le fond. */
+.rs-modal { width: min(640px, calc(100vw - 2rem)); padding: 0; border: 0; border-radius: 10px; color: inherit; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+.rs-modal::backdrop { background: rgb(17 24 39 / 0.45); }
+.rs-modal-body { padding: 1.25rem; }
+.rs-modal-body > .rs-notice { margin: 0 0 0.75rem; }

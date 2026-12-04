@@ -17,8 +17,8 @@ describe("Clients et Sites visibles (HTTP)", () => {
 
   beforeEach(async () => {
     await resetDatabase(db);
-    clientA = (await db.client.create({ data: { name: "Boulangerie Martin", sites: { create: [{ domain: "martin.fr" }, { domain: "boutique.martin.fr" }] } } })).id;
-    clientB = (await db.client.create({ data: { name: "Garage Durand", sites: { create: { domain: "durand.fr" } } } })).id;
+    clientA = (await db.client.create({ data: { name: "Boulangerie Martin", sites: { create: [{ domain: "martin.fr", name: "Martin" }, { domain: "boutique.martin.fr", name: "Boutique Martin" }] } } })).id;
+    clientB = (await db.client.create({ data: { name: "Garage Durand", sites: { create: { domain: "durand.fr", name: "Durand" } } } })).id;
     await db.user.create({ data: { email: "marie@martin.fr", type: "CLIENT", clients: { create: { client_id: clientA } } } });
     await db.user.create({ data: { email: "alice@agence.fr", type: "AGENCY" } });
   });
