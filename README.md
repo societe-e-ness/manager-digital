@@ -34,7 +34,7 @@ npm install --save-exact <paquet>@<version> -w client
 #### Démarrage concret
 
 ```sh
-cp server/.env.example server/.env   # puis renseigner DATABASE_URL
+cp server/.env.example server/.env   # renseigner DATABASE_URL et DIRECT_URL
 npm install                          # depuis la racine
 npm run build -w server              # lance prisma generate puis nest build
 npm run dev:server
@@ -99,6 +99,8 @@ src/
    ├─ social/            # V1
    └─ agency/            # V1     ← agrégateur```
 ````
+
+Le back est **Feature Driven** : ce sont les fonctionnalités que l'API sert en premier, et elles qui orientent l'architecture globale. Et le développement de chacune de ces fonctionnalités est lui **Test Driven** : on définit le comportement en premier, puis on développe les fonctionnalités pour qu'elles fassent passer les tests. (claude.md à écrire, ou indiquer qu'il vienne lire ici)
 
 ### Architecture front-end
 

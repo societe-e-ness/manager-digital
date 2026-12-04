@@ -1,0 +1,18 @@
+@startuml
+title Scénario d'utilisation triviale du Manager Digital
+start
+:Page de connexion;
+:Connexion via SSO;
+#PaleGreen:Arrivée sur le dashboard;
+split
+    :Se déconnecter;
+split again
+    #SkyBlue:Administration des Clients et Site;
+    :CRUD Clients et Site, attribution des Fonctionnalités...;
+split again
+    #SkyBlue:Gestion des Réseaux Sociaux;
+    :Connexion des RS d'un utilisateur à un ou plusieurs Sites (page de test de la fonctionnalité);
+end split
+end
+
+@enduml
