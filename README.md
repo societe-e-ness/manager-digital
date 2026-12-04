@@ -10,6 +10,7 @@ manager-digital/
 ├── server/        API backend
 ├── client/        Front web
 └── README.md
+└── GLOSSARY.md   Termes canoniques utilisés pour les entités de l'app.
 ```
 
 ### Commandes (depuis la racine)
