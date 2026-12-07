@@ -72,11 +72,12 @@
 .rs-filter { width: 100%; margin-bottom: 1.25rem; box-sizing: border-box; }
 .rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }
 
-/* Sites dans la carte d'un Client (lignes cliquables), et cases à cocher des Fonctionnalités du Site */
-.rs-list li.rs-site-row { padding: 0.15rem 0; }
-.rs .rs-site-row button { flex: 1; display: flex; align-items: baseline; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; background: none; font-size: 1rem; text-align: left; }
-.rs .rs-site-row button:hover { background: #f9fafb; }
-.rs .rs-site-row button::after { content: "›"; margin-left: auto; color: #9ca3af; }
+/* Sites et Utilisateurs dans la carte d'un Client (lignes cliquables), et cases à cocher des Fonctionnalités du Site */
+.rs-card h3 { margin: 1.25rem 0 0.35rem; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
+.rs-list li.rs-row { padding: 0.15rem 0; }
+.rs .rs-row button { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; background: none; font-size: 1rem; text-align: left; }
+.rs .rs-row button:hover { background: #f9fafb; }
+.rs .rs-row button::after { content: "›"; margin-left: auto; color: #9ca3af; }
 .rs-form .rs-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0; padding: 0; border: 0; }
 .rs-form .rs-checks legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #4b5563; }
 .rs-form .rs-checks label { flex-direction: row; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: #1f2937; }
@@ -90,3 +91,8 @@
 .rs-modal::backdrop { background: rgb(17 24 39 / 0.45); }
 .rs-modal-body { padding: 1.25rem; }
 .rs-modal-body > .rs-notice { margin: 0 0 0.75rem; }
+
+/* Invitation d'un Utilisateur : aide sous un champ, lien de connexion à copier */
+.rs-hint { font-size: 0.8rem; color: #6b7280; }
+.rs-copy { display: flex; gap: 0.5rem; }
+.rs-copy input { flex: 1; min-width: 0; color: #4b5563; }

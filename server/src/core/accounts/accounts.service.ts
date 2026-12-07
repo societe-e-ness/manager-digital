@@ -1,5 +1,4 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { Prisma } from "../../generated/prisma/client";
 import { DatabaseService } from "../database/database.service";
 import { ProblemException } from "../common/problems/problem.exception";
 import { domainVariants, isSiteDomain, siteDomain } from "../common/domain";
@@ -7,6 +6,8 @@ import {
   ADMIN_FEATURE_PREFIX,
   isAdminFeature,
 } from "../authorization/admin-features";
+import { asFields, clientNotFound, EMAIL, isPrismaError, readText } from "./shared";
+import { USER_VIEW, toUserView } from "./users.service";
 
 /** Ce que l'Administration montre d'un Site ; ses Fonctionnalités sont mises à plat par `toSiteView`. */
 const SITE_VIEW = {
@@ -20,7 +21,7 @@ const SITE_VIEW = {
   },
 } as const;
 
-/** Ce que l'Administration montre d'un Client : ses informations et ses Sites. */
+/** Ce que l'Administration montre d'un Client : ses informations, ses Sites et ses Utilisateurs. */
 const CLIENT_VIEW = {
   id: true,
   name: true,
@@ -31,6 +32,10 @@ const CLIENT_VIEW = {
   siret: true,
   created_at: true,
   sites: { select: SITE_VIEW, orderBy: { domain: "asc" } },
+  users: {
+    select: { user: { select: USER_VIEW } },
+    orderBy: { user: { name: "asc" } },
+  },
 } as const;
 
 type WithFeatures = { features: { feature: { slug: string } }[] };
@@ -40,11 +45,18 @@ function toSiteView<S extends WithFeatures>({ features, ...site }: S) {
   return { ...site, features: features.map((f) => f.feature.slug) };
 }
 
-function toClientView<C extends { sites: WithFeatures[] }>({
+type WithUsers = { users: { user: Parameters<typeof toUserView>[0] }[] };
+
+function toClientView<C extends { sites: WithFeatures[] } & WithUsers>({
   sites,
+  users,
   ...client
 }: C) {
-  return { ...client, sites: sites.map((s) => toSiteView(s)) };
+  return {
+    ...client,
+    sites: sites.map((s) => toSiteView(s)),
+    users: users.map((u) => toUserView(u.user)),
+  };
 }
 
 /** Les informations d'un Client saisies dans l'Administration, une fois nettoyées. */
@@ -377,36 +389,7 @@ export class AccountsService {
   }
 }
 
-/** Volontairement simple : une seule @, rien de vide autour, un point dans le domaine. */
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const DESCRIPTION_MAX = 1000;
-
-/** P2002 : violation d'unicité ; P2025 : enregistrement introuvable. */
-function isPrismaError(e: unknown, code: "P2002" | "P2025") {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
-}
-
-/** Le corps d'une requête, vu comme un objet (vide s'il n'en est pas un). */
-function asFields(body: unknown) {
-  return (typeof body === "object" && body !== null ? body : {}) as Record<
-    string,
-    unknown
-  >;
-}
-
-/** Un champ texte du corps : absent → undefined, null ou vide → null, sinon nettoyé des espaces en bord. */
-function readText(
-  fields: Record<string, unknown>,
-  key: string,
-  invalid: (detail: string) => ProblemException,
-) {
-  const value = fields[key];
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== "string") throw invalid(`${key} : texte attendu`);
-  return value.trim() || null;
-}
 
 /** Une adresse collée ramenée au domaine du Site, qui doit être un nom d'hôte valide. */
 function normalizeDomain(address: string) {
@@ -455,15 +438,6 @@ function invalidSite(detail: string) {
     "site-invalid-request",
     "Site invalide",
     detail,
-  );
-}
-
-function clientNotFound(id: number) {
-  return new ProblemException(
-    HttpStatus.NOT_FOUND,
-    "client-not-found",
-    "Client introuvable",
-    `Client ${id} introuvable`,
   );
 }
 

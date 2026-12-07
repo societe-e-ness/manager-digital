@@ -25,7 +25,16 @@ type Client = {
   address: string | null;
   siret: string | null;
   sites: Site[];
+  users: User[];
 };
+type User = {
+  id: number;
+  email: string;
+  name: string | null;
+  sso_linked: boolean;
+  has_logged_in: boolean;
+};
+type InvitationValues = { email: string; name: string };
 
 const EMPTY_FORM = {
   name: "",
@@ -86,6 +95,9 @@ const MESSAGES: Record<string, string> = {
   "client-siret-taken": "Ce SIRET appartient déjà à un autre Client.",
   "client-not-found": "Ce Client n'existe plus : rechargez la page.",
   "site-not-found": "Ce Site n'existe plus : rechargez la page.",
+  "user-already-in-client": "Cette personne est déjà rattachée à ce Client.",
+  "user-is-agency":
+    "C'est un Utilisateur agence : il voit déjà tous les Clients.",
 };
 
 type Result<T> = { data: T } | { error: string };
@@ -102,9 +114,19 @@ type SiteAction =
   | { id: number; kind: "edit-site"; site: Site; values: SiteFormValues }
   | { id: number; kind: "delete-site"; site: Site; word: string };
 
-type Action = ClientAction | SiteAction;
+/** … ou, dans la modale, l'invitation d'un Utilisateur (puis son lien à copier), ou sa consultation. */
+type UserAction =
+  | { id: number; kind: "invite-user"; values: InvitationValues }
+  | { id: number; kind: "invited-user"; user: User; link: string | null }
+  | { id: number; kind: "view-user"; user: User };
 
-const isSiteAction = (a: Action): a is SiteAction => a.kind.endsWith("-site");
+type ModalAction = SiteAction | UserAction;
+type Action = ClientAction | ModalAction;
+
+const isModalAction = (a: Action): a is ModalAction =>
+  a.kind.endsWith("-site") || a.kind.endsWith("-user");
+const isUserAction = (a: ModalAction): a is UserAction =>
+  a.kind.endsWith("-user");
 
 /** Appel à l'API avec le cookie de session ; sans session, retour à la connexion puis ici. */
 async function api<T>(
@@ -285,6 +307,86 @@ function SiteForm(props: {
         </button>
       </div>
     </form>
+  );
+}
+
+/** L'invitation d'une personne : son e-mail, celui de son compte auth.eness pour que le SSO la reconnaisse (ADR 0003), et son nom. */
+function InvitationForm(props: {
+  values: InvitationValues;
+  onChange: (values: InvitationValues) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  const { values, onChange } = props;
+  return (
+    <form
+      className="rs-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit();
+      }}
+    >
+      <label>
+        E-mail *
+        <input
+          type="email"
+          required
+          autoFocus
+          value={values.email}
+          onChange={(e) => onChange({ ...values, email: e.target.value })}
+        />
+        <span className="rs-hint">L'e-mail de son compte auth.eness</span>
+      </label>
+      <label>
+        Nom *
+        <input
+          type="text"
+          required
+          value={values.name}
+          onChange={(e) => onChange({ ...values, name: e.target.value })}
+        />
+      </label>
+      <div className="rs-actions">
+        <button type="button" onClick={props.onCancel}>
+          Annuler
+        </button>
+        <button type="submit" className="rs-primary">
+          Inviter
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Un lien de connexion à transmettre soi-même, tant que les e-mails ne partent pas. */
+function CopyLink({ link }: { link: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="rs-copy">
+      <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
+      <button
+        type="button"
+        onClick={() =>
+          navigator.clipboard.writeText(link).then(() => setCopied(true))
+        }
+      >
+        {copied ? "Copié" : "Copier"}
+      </button>
+    </div>
+  );
+}
+
+/** L'état d'un Utilisateur : s'est-il déjà connecté, son SSO est-il relié ? */
+function UserStatus({ user }: { user: User }) {
+  return (
+    <span>
+      {user.has_logged_in ? (
+        <span className="rs-tag">S'est déjà connecté</span>
+      ) : (
+        <span className="rs-tag rs-tag-warn">Jamais connecté</span>
+      )}
+      {user.sso_linked && <span className="rs-tag rs-tag-ok">SSO relié</span>}
+    </span>
   );
 }
 
@@ -483,6 +585,76 @@ export function AdministrationPage() {
     await finishAction(result, `Site ${site.domain} supprimé.`);
   }
 
+  // la modale reste ouverte après l'invitation : elle montre le lien à copier
+  async function inviteUser(client: Client, values: InvitationValues) {
+    const result = await api<{ user: User; link: string | null }>(
+      `/admin/clients/${client.id}/users`,
+      sendJson("POST", values),
+    );
+    if ("error" in result) return setCardError(result.error);
+    await reload();
+    openAction({ id: client.id, kind: "invited-user", ...result.data });
+  }
+
+  /** La modale d'un Utilisateur : invitation, lien à copier, consultation. */
+  function userModal(open: UserAction) {
+    const client = clients?.find((c) => c.id === open.id);
+    if (!client) return null;
+    const close = () => openAction(null);
+
+    return (
+      <Modal
+        title={
+          open.kind === "invite-user" ? (
+            <>
+              Inviter <span className="rs-muted">{client.name}</span>
+            </>
+          ) : (
+            <>
+              {open.user.name ?? open.user.email}{" "}
+              <span className="rs-muted">{open.user.email}</span>
+            </>
+          )
+        }
+        onClose={close}
+      >
+        {cardError && <p className="rs-notice rs-notice-error">{cardError}</p>}
+
+        {open.kind === "invite-user" && (
+          <InvitationForm
+            values={open.values}
+            onChange={(values) => setAction({ ...open, values })}
+            onSubmit={() => inviteUser(client, open.values)}
+            onCancel={close}
+          />
+        )}
+
+        {open.kind === "invited-user" &&
+          (open.link ? (
+            <>
+              <p className="rs-notice rs-notice-ok">
+                Invitation créée. Transmettez ce lien à {open.user.email} : il
+                est valable 15 minutes et ne sert qu'une fois. La personne peut
+                aussi se connecter par le SSO.
+              </p>
+              <CopyLink link={open.link} />
+            </>
+          ) : (
+            <p className="rs-notice rs-notice-ok">
+              Utilisateur existant rattaché à « {client.name} » : il garde son
+              accès actuel, sans nouveau lien.
+            </p>
+          ))}
+
+        {open.kind === "view-user" && (
+          <p>
+            <UserStatus user={open.user} />
+          </p>
+        )}
+      </Modal>
+    );
+  }
+
   /** La modale d'un Site : ajout, consultation, modification ou suppression. */
   function siteModal(open: SiteAction) {
     const client = clients?.find((c) => c.id === open.id);
@@ -645,7 +817,7 @@ export function AdministrationPage() {
           {shown?.map((client) => {
             const word = confirmationWord(client.name);
             const open =
-              action?.id === client.id && !isSiteAction(action) ? action : null;
+              action?.id === client.id && !isModalAction(action) ? action : null;
             return (
               <section key={client.id} className="rs-card">
                 <div className="rs-card-head">
@@ -720,12 +892,13 @@ export function AdministrationPage() {
                     {client.address && (
                       <p className="rs-details">{client.address}</p>
                     )}
+                    <h3>Sites</h3>
                     {client.sites.length === 0 ? (
                       <p className="rs-muted">Aucun Site.</p>
                     ) : (
                       <ul className="rs-list">
                         {client.sites.map((site) => (
-                          <li key={site.id} className="rs-site-row">
+                          <li key={site.id} className="rs-row">
                             <button
                               type="button"
                               onClick={() =>
@@ -757,12 +930,54 @@ export function AdministrationPage() {
                         Nouveau site
                       </button>
                     </div>
+
+                    <h3>Utilisateurs</h3>
+                    {client.users.length === 0 ? (
+                      <p className="rs-muted">Aucun Utilisateur.</p>
+                    ) : (
+                      <ul className="rs-list">
+                        {client.users.map((user) => (
+                          <li key={user.id} className="rs-row">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAction({
+                                  id: client.id,
+                                  kind: "view-user",
+                                  user,
+                                })
+                              }
+                            >
+                              <strong>{user.name ?? user.email}</strong>
+                              <span className="rs-muted">{user.email}</span>
+                              <UserStatus user={user} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="rs-actions">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openAction({
+                            id: client.id,
+                            kind: "invite-user",
+                            values: { email: "", name: "" },
+                          })
+                        }
+                      >
+                        Inviter
+                      </button>
+                    </div>
                   </>
                 )}
               </section>
             );
           })}
-          {action && isSiteAction(action) && siteModal(action)}
+          {action &&
+            isModalAction(action) &&
+            (isUserAction(action) ? userModal(action) : siteModal(action))}
         </>
       )}
     </main>
