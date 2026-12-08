@@ -3,7 +3,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { AuthService } from "../auth/auth.service";
 import { ProblemException } from "../common/problems/problem.exception";
 import { DatabaseService } from "../database/database.service";
-import { asFields, clientNotFound, EMAIL, isPrismaError, readText } from "./shared";
+import { asFields, clientNotFound, EMAIL, isPrismaError, readSlugs, readText, siteNotFound } from "./shared";
 
 /** Ce que l'Administration montre d'un Utilisateur ; mis à plat par `toUserView`. */
 export const USER_VIEW = {
@@ -65,12 +65,7 @@ export class UsersService {
     });
     if (existing) {
       if (existing.type === "AGENCY") {
-        throw new ProblemException(
-          HttpStatus.CONFLICT,
-          "user-is-agency",
-          "Utilisateur agence",
-          `${existing.email} est un Utilisateur agence : il voit déjà tous les Clients`,
-        );
+        throw userIsAgency(`${existing.email} est un Utilisateur agence : il voit déjà tous les Clients`);
       }
       try {
         await this.db.userClient.create({ data: { user_id: existing.id, client_id: clientId } });
@@ -108,6 +103,66 @@ export class UsersService {
     return { created: true, user: toUserView(created), link };
   }
 
+  /**
+   * Remplace les droits d'un Utilisateur client sur un Site, c'est-à-dire ses surcharges ADD propres
+   * à ce Site, par la liste donnée. On coche une Fonctionnalité ouverte sur le Site ; une surcharge
+   * d'une Fonctionnalité fermée depuis (sans effet sous le plafond) reste si elle est dans la liste,
+   * et part sinon, mais ne se redonne pas. Ne touche ni aux surcharges REMOVE, ni aux droits « pour
+   * tous les Sites », ni aux Packs. Renvoie les surcharges ADD de l'Utilisateur sur ce Site, en slugs.
+   */
+  async setSiteRights(userId: number, siteId: number, slugs: string[]) {
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { type: true } });
+    if (!user) throw userNotFound(userId);
+    if (user.type === "AGENCY") {
+      throw userIsAgency("Les droits d'un Utilisateur agence ne se modifient pas : il a toutes les Fonctionnalités");
+    }
+    const site = await this.db.site.findUnique({
+      where: { id: siteId },
+      select: { client_id: true, features: { select: { feature: { select: { id: true, slug: true } } } } },
+    });
+    if (!site) throw siteNotFound(siteId);
+    const member = await this.db.userClient.findUnique({
+      where: { user_id_client_id: { user_id: userId, client_id: site.client_id } },
+    });
+    if (!member) throw userNotInClient(userId, siteId);
+
+    // ouvertes sur le Site, ou déjà accordées (fermées depuis) ; une Fonctionnalité d'Administration
+    // ou inconnue n'est jamais ouverte sur un Site
+    const held = await this.db.userFeature.findMany({
+      where: { user_id: userId, site_id: siteId, effect: "ADD" },
+      select: { feature: { select: { id: true, slug: true } } },
+    });
+    const allowed = [...site.features, ...held].map((f) => f.feature);
+    const refused = slugs.filter((slug) => !allowed.some((f) => f.slug === slug));
+    if (refused.length > 0) {
+      throw invalidUser(`features : non ouverte sur ce Site (${refused.join(", ")})`);
+    }
+    const chosen = slugs.map((slug) => allowed.find((f) => f.slug === slug)!);
+
+    await this.db.$transaction([
+      this.db.userFeature.deleteMany({ where: { user_id: userId, site_id: siteId, effect: "ADD" } }),
+      this.db.userFeature.createMany({
+        data: chosen.map((f) => ({ user_id: userId, feature_id: f.id, site_id: siteId, effect: "ADD" as const })),
+        // une surcharge REMOVE de la même Fonctionnalité sur ce Site l'emporte : elle reste, sans ADD
+        skipDuplicates: true,
+      }),
+    ]);
+
+    const granted = await this.db.userFeature.findMany({
+      where: { user_id: userId, site_id: siteId, effect: "ADD" },
+      select: { feature: { select: { slug: true } } },
+      orderBy: { feature: { slug: "asc" } },
+    });
+    return { site_id: siteId, features: granted.map((g) => g.feature.slug) };
+  }
+
+  /** Lit le corps d'une modification de droits : `features`, la liste des slugs cochés. */
+  parseSiteRights(body: unknown): string[] {
+    const features = readSlugs(asFields(body).features, invalidUser);
+    if (!features) throw invalidUser("features requis");
+    return features;
+  }
+
   /** Lit le corps d'une invitation : e-mail valide (enregistré en minuscules) et nom requis. */
   parseInvitation(body: unknown): InvitationInput {
     const fields = asFields(body);
@@ -118,6 +173,23 @@ export class UsersService {
     if (!name) throw invalidUser("name requis");
     return { email, name };
   }
+}
+
+function userNotFound(id: number) {
+  return new ProblemException(HttpStatus.NOT_FOUND, "user-not-found", "Utilisateur introuvable", `Utilisateur ${id} introuvable`);
+}
+
+function userNotInClient(userId: number, siteId: number) {
+  return new ProblemException(
+    HttpStatus.NOT_FOUND,
+    "user-not-in-client",
+    "Utilisateur non rattaché",
+    `L'Utilisateur ${userId} n'est pas rattaché au Client du Site ${siteId}`,
+  );
+}
+
+function userIsAgency(detail: string) {
+  return new ProblemException(HttpStatus.CONFLICT, "user-is-agency", "Utilisateur agence", detail);
 }
 
 function invalidUser(detail: string) {

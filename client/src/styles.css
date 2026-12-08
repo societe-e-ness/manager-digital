@@ -73,7 +73,7 @@
 .rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }
 
 /* Sites et Utilisateurs dans la carte d'un Client (lignes cliquables), et cases à cocher des Fonctionnalités du Site */
-.rs-card h3 { margin: 1.25rem 0 0.35rem; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
+.rs-card h3, .rs-modal h3 { margin: 1.25rem 0 0.35rem; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b7280; }
 .rs-list li.rs-row { padding: 0.15rem 0; }
 .rs .rs-row button { flex: 1; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.6rem; padding: 0.45rem 0.5rem; border: 0; background: none; font-size: 1rem; text-align: left; }
 .rs .rs-row button:hover { background: #f9fafb; }
@@ -81,6 +81,7 @@
 .rs-form .rs-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0; padding: 0; border: 0; }
 .rs-form .rs-checks legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; color: #4b5563; }
 .rs-form .rs-checks label { flex-direction: row; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: #1f2937; }
+.rs-form .rs-checks label.rs-closed { color: #9ca3af; } /* Fonctionnalité non ouverte sur le Site (droits d'un Utilisateur) */
 .rs-site-features { margin: 0 0 1rem; }
 .rs-notice ul { margin: 0.35rem 0 0; padding-left: 1.25rem; }
 .rs input:disabled { background: #f3f4f6; color: #6b7280; cursor: not-allowed; }

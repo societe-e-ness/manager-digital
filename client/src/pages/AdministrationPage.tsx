@@ -33,7 +33,10 @@ type User = {
   name: string | null;
   sso_linked: boolean;
   has_logged_in: boolean;
+  /** Une entrée par Site du Client : les Fonctionnalités cochées pour cet Utilisateur. */
+  rights: SiteRights[];
 };
+type SiteRights = { site_id: number; features: string[] };
 type InvitationValues = { email: string; name: string };
 
 const EMPTY_FORM = {
@@ -98,6 +101,9 @@ const MESSAGES: Record<string, string> = {
   "user-already-in-client": "Cette personne est déjà rattachée à ce Client.",
   "user-is-agency":
     "C'est un Utilisateur agence : il voit déjà tous les Clients.",
+  "user-not-found": "Cet Utilisateur n'existe plus : rechargez la page.",
+  "user-not-in-client":
+    "Cet Utilisateur n'est plus rattaché à ce Client : rechargez la page.",
 };
 
 type Result<T> = { data: T } | { error: string };
@@ -376,6 +382,91 @@ function CopyLink({ link }: { link: string }) {
   );
 }
 
+/**
+ * Les droits d'un Utilisateur client, Site par Site : on ne coche que les Fonctionnalités ouvertes sur
+ * le Site. Une Fonctionnalité fermée depuis, mais encore accordée, reste cochée avec la mention : sa
+ * surcharge est sans effet tant que le Site ne la rouvre pas ; on peut la décocher, pas la redonner.
+ * Seuls les Sites modifiés sont envoyés.
+ */
+function RightsForm(props: {
+  sites: Site[];
+  features: Feature[];
+  rights: SiteRights[];
+  onSubmit: (changes: SiteRights[]) => void;
+  onCancel: () => void;
+}) {
+  const initial = (siteId: number) =>
+    props.rights.find((r) => r.site_id === siteId)?.features ?? [];
+  const [chosen, setChosen] = useState<Record<number, string[]>>(() =>
+    Object.fromEntries(props.sites.map((s) => [s.id, initial(s.id)])),
+  );
+
+  if (props.sites.length === 0) {
+    return (
+      <p className="rs-muted">
+        Ce Client n'a aucun Site : ajoutez-en un pour donner des droits.
+      </p>
+    );
+  }
+
+  const toggle = (siteId: number, slug: string, checked: boolean) =>
+    setChosen({
+      ...chosen,
+      [siteId]: checked
+        ? [...chosen[siteId], slug]
+        : chosen[siteId].filter((s) => s !== slug),
+    });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const changes = props.sites.flatMap((site) => {
+      const features = [...chosen[site.id]].sort();
+      const unchanged = features.join() === [...initial(site.id)].sort().join();
+      return unchanged ? [] : [{ site_id: site.id, features }];
+    });
+    props.onSubmit(changes);
+  };
+
+  return (
+    <form className="rs-form" onSubmit={submit}>
+      {props.sites.map((site) => (
+        <fieldset key={site.id} className="rs-checks">
+          <legend>
+            <strong>{site.name}</strong>{" "}
+            <span className="rs-muted">{site.domain}</span>
+          </legend>
+          {props.features.map((f) => {
+            const open = site.features.includes(f.slug);
+            const granted = initial(site.id).includes(f.slug);
+            return (
+              <label key={f.slug} className={open ? undefined : "rs-closed"}>
+                <input
+                  type="checkbox"
+                  disabled={!open && !granted}
+                  checked={chosen[site.id].includes(f.slug)}
+                  onChange={(e) => toggle(site.id, f.slug, e.target.checked)}
+                />
+                {f.name}
+                {!open && (
+                  <span className="rs-hint">non ouverte sur ce Site</span>
+                )}
+              </label>
+            );
+          })}
+        </fieldset>
+      ))}
+      <div className="rs-actions">
+        <button type="button" onClick={props.onCancel}>
+          Annuler
+        </button>
+        <button type="submit" className="rs-primary">
+          Enregistrer les droits
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** L'état d'un Utilisateur : s'est-il déjà connecté, son SSO est-il relié ? */
 function UserStatus({ user }: { user: User }) {
   return (
@@ -596,11 +687,46 @@ export function AdministrationPage() {
     openAction({ id: client.id, kind: "invited-user", ...result.data });
   }
 
-  /** La modale d'un Utilisateur : invitation, lien à copier, consultation. */
+  // un appel par Site modifié ; la première erreur s'affiche dans la modale
+  async function saveRights(user: User, changes: SiteRights[]) {
+    const results = await Promise.all(
+      changes.map((c) =>
+        api(
+          `/admin/users/${user.id}/sites/${c.site_id}/features`,
+          sendJson("PUT", { features: c.features }),
+        ),
+      ),
+    );
+    const failed = results.find((r) => "error" in r);
+    if (failed) await reload(); // d'autres Sites ont pu être enregistrés
+    await finishAction(
+      failed ?? { data: undefined },
+      `Droits de ${user.name ?? user.email} enregistrés.`,
+    );
+  }
+
+  /** La modale d'un Utilisateur : invitation, puis lien à copier et droits ; consultation et droits. */
   function userModal(open: UserAction) {
     const client = clients?.find((c) => c.id === open.id);
     if (!client) return null;
     const close = () => openAction(null);
+    // les droits viennent de la liste rechargée : la réponse de l'invitation ne les porte pas
+    const current =
+      open.kind !== "invite-user" &&
+      client.users.find((u) => u.id === open.user.id);
+    const rights = current && (
+      <>
+        <h3>Droits sur les Sites</h3>
+        <RightsForm
+          key={JSON.stringify(current.rights)}
+          sites={client.sites}
+          features={features}
+          rights={current.rights}
+          onSubmit={(changes) => saveRights(current, changes)}
+          onCancel={close}
+        />
+      </>
+    );
 
     return (
       <Modal
@@ -651,6 +777,8 @@ export function AdministrationPage() {
             <UserStatus user={open.user} />
           </p>
         )}
+
+        {rights}
       </Modal>
     );
   }

@@ -15,15 +15,19 @@ Décisions (2026-12-07) :
 - **Fonctionnalité fermée plus tard sur le Site** : sa surcharge reste (règle du plafond, ticket 04) ; la case est grisée.
 - **Front** : dans la modale de l'Utilisateur, un bloc par Site du Client, avec les cases des Fonctionnalités ouvertes sur ce Site, hors Administration ; les autres sont grisées avec « non ouverte sur ce Site ». Un bouton « Enregistrer » par Site, ou un seul pour la modale, au choix de l'implémentation.
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] `PUT /admin/users/:id/sites/:siteId/features` remplace les surcharges ADD de l'Utilisateur sur ce Site
-- [ ] Après qu'on lui a coché `social.publish` sur un Site, la personne peut diffuser sur ce Site (route du Plugin WP), et plus après l'avoir décochée
-- [ ] Une Fonctionnalité non ouverte sur le Site, d'Administration ou inconnue renvoie 400
-- [ ] Les refus : Utilisateur agence, Utilisateur non rattaché, Utilisateur ou Site inconnu, Utilisateur client appelant (403 `agency-only`)
+- [x] `PUT /admin/users/:id/sites/:siteId/features` remplace les surcharges ADD de l'Utilisateur sur ce Site
+- [x] Après qu'on lui a coché `social.publish` sur un Site, la personne peut diffuser sur ce Site (route du Plugin WP), et plus après l'avoir décochée
+- [x] Une Fonctionnalité non ouverte sur le Site, d'Administration ou inconnue renvoie 400
+- [x] Les refus : Utilisateur agence, Utilisateur non rattaché, Utilisateur ou Site inconnu, Utilisateur client appelant (403 `agency-only`)
 
 **Front**
-- [ ] La modale d'un Utilisateur montre ses droits par Site et permet de les modifier
-- [ ] Les Fonctionnalités non ouvertes sur un Site sont grisées
+- [x] La modale d'un Utilisateur montre ses droits par Site et permet de les modifier
+- [x] Les Fonctionnalités non ouvertes sur un Site sont grisées
 - [ ] La page est recettée à la main
+
+> **Fonctionnalité fermée depuis** : sa surcharge reste à la fermeture, sans effet sous le plafond (elle revient si l'agence rouvre la Fonctionnalité). La liste envoyée remplace toutes les surcharges ADD du Site : la case, grisée avec « non ouverte sur ce Site », reste cochée et peut être décochée, mais on ne redonne pas une Fonctionnalité fermée (400). La réponse et `rights` donnent toutes les surcharges ADD propres au Site (corrigé à la revue : la première version ne permettait pas de la retirer).
+> **Surcharge REMOVE** sur la même Fonctionnalité et le même Site : elle l'emporte et n'est pas touchée ; la case cochée est ignorée (aucune interface ne crée de REMOVE aujourd'hui).
+> **Front** : un seul bouton « Enregistrer les droits » pour la modale, qui n'envoie que les Sites modifiés. Les droits s'affichent aussi juste après une invitation, sous le lien à copier.

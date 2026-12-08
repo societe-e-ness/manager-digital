@@ -6,7 +6,15 @@ import {
   ADMIN_FEATURE_PREFIX,
   isAdminFeature,
 } from "../authorization/admin-features";
-import { asFields, clientNotFound, EMAIL, isPrismaError, readText } from "./shared";
+import {
+  asFields,
+  clientNotFound,
+  EMAIL,
+  isPrismaError,
+  readSlugs,
+  readText,
+  siteNotFound,
+} from "./shared";
 import { USER_VIEW, toUserView } from "./users.service";
 
 /** Ce que l'Administration montre d'un Site ; ses Fonctionnalités sont mises à plat par `toSiteView`. */
@@ -33,7 +41,19 @@ const CLIENT_VIEW = {
   created_at: true,
   sites: { select: SITE_VIEW, orderBy: { domain: "asc" } },
   users: {
-    select: { user: { select: USER_VIEW } },
+    select: {
+      user: {
+        select: {
+          ...USER_VIEW,
+          // ses droits propres à un Site ; `toClientView` ne garde que les Sites de ce Client
+          features: {
+            where: { effect: "ADD", site_id: { not: null } },
+            select: { site_id: true, feature: { select: { slug: true } } },
+            orderBy: { feature: { slug: "asc" } },
+          },
+        },
+      },
+    },
     orderBy: { user: { name: "asc" } },
   },
 } as const;
@@ -45,17 +65,26 @@ function toSiteView<S extends WithFeatures>({ features, ...site }: S) {
   return { ...site, features: features.map((f) => f.feature.slug) };
 }
 
-type WithUsers = { users: { user: Parameters<typeof toUserView>[0] }[] };
+type UserWithRights = Parameters<typeof toUserView>[0] & {
+  features: { site_id: number | null; feature: { slug: string } }[];
+};
 
-function toClientView<C extends { sites: WithFeatures[] } & WithUsers>({
-  sites,
-  users,
-  ...client
-}: C) {
+/** Chaque Utilisateur avec ses droits (`rights`) : une entrée par Site du Client, ses surcharges ADD propres au Site. */
+function toClientView<
+  C extends { sites: ({ id: number } & WithFeatures)[]; users: { user: UserWithRights }[] },
+>({ sites, users, ...client }: C) {
   return {
     ...client,
     sites: sites.map((s) => toSiteView(s)),
-    users: users.map((u) => toUserView(u.user)),
+    users: users.map(({ user: { features, ...user } }) => ({
+      ...toUserView(user),
+      rights: sites.map((s) => ({
+        site_id: s.id,
+        features: features
+          .filter((f) => f.site_id === s.id)
+          .map((f) => f.feature.slug),
+      })),
+    })),
   };
 }
 
@@ -357,7 +386,7 @@ export class AccountsService {
       domain,
       name,
       description: readDescription(fields) ?? null,
-      features: readSlugs(fields.features) ?? [],
+      features: readSlugs(fields.features, invalidSite) ?? [],
     };
   }
 
@@ -384,7 +413,7 @@ export class AccountsService {
     return {
       name,
       description: readDescription(fields),
-      features: readSlugs(fields.features),
+      features: readSlugs(fields.features, invalidSite),
     };
   }
 }
@@ -412,24 +441,6 @@ function readDescription(fields: Record<string, unknown>) {
     throw invalidSite(`description : ${DESCRIPTION_MAX} caractères au plus`);
   }
   return description;
-}
-
-/** La liste `features` : absente → undefined ; sinon des slugs, sans doublon. */
-function readSlugs(value: unknown) {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || !value.every((s) => typeof s === "string")) {
-    throw invalidSite("features : liste de slugs attendue");
-  }
-  return [...new Set(value)];
-}
-
-function siteNotFound(id: number) {
-  return new ProblemException(
-    HttpStatus.NOT_FOUND,
-    "site-not-found",
-    "Site introuvable",
-    `Site ${id} introuvable`,
-  );
 }
 
 function invalidSite(detail: string) {

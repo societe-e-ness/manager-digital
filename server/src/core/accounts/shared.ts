@@ -27,6 +27,15 @@ export function readText(
   return value.trim() || null;
 }
 
+/** La liste `features` d'un corps : absente → undefined ; sinon des slugs, sans doublon. */
+export function readSlugs(value: unknown, invalid: (detail: string) => ProblemException) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((s) => typeof s === "string")) {
+    throw invalid("features : liste de slugs attendue");
+  }
+  return [...new Set(value)];
+}
+
 // --- Erreurs ------------------------------------------------------------------
 
 /** P2002 : violation d'unicité ; P2025 : enregistrement introuvable. */
@@ -36,4 +45,8 @@ export function isPrismaError(e: unknown, code: "P2002" | "P2025") {
 
 export function clientNotFound(id: number) {
   return new ProblemException(HttpStatus.NOT_FOUND, "client-not-found", "Client introuvable", `Client ${id} introuvable`);
+}
+
+export function siteNotFound(id: number) {
+  return new ProblemException(HttpStatus.NOT_FOUND, "site-not-found", "Site introuvable", `Site ${id} introuvable`);
 }

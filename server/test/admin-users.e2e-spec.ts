@@ -129,8 +129,8 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
 
     expect(users["Garage Durand"]).toEqual([]);
     expect(users["Boulangerie Martin"]).toEqual([
-      { id: expect.any(Number), email: "paul@martin.fr", name: "Paul", sso_linked: true, has_logged_in: false },
-      { id: expect.any(Number), email: "zoe@martin.fr", name: "Zoé", sso_linked: false, has_logged_in: true },
+      { id: expect.any(Number), email: "paul@martin.fr", name: "Paul", sso_linked: true, has_logged_in: false, rights: [] },
+      { id: expect.any(Number), email: "zoe@martin.fr", name: "Zoé", sso_linked: false, has_logged_in: true, rights: [] },
     ]);
   });
 });

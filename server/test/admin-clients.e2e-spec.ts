@@ -104,6 +104,10 @@ describe("Administration : Clients (HTTP)", () => {
             name: null,
             sso_linked: false,
             has_logged_in: false,
+            rights: [
+              { site_id: expect.any(Number), features: [] },
+              { site_id: expect.any(Number), features: [] },
+            ],
           },
         ],
       },

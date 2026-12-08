@@ -34,7 +34,7 @@ Décisions (2026-12-07) :
 - [x] La carte d'un Client liste ses Utilisateurs avec leur état de connexion et de SSO
 - [x] On invite une personne depuis une modale, et le lien s'affiche avec un bouton « Copier »
 - [x] Le choix carte ou page dédiée est fait et noté dans ce ticket
-- [ ] La page est recettée à la main
+- [x] La page est recettée à la main
 
 > **Carte ou page dédiée** : on garde la carte. Sites et Utilisateurs n'y sont que des lignes cliquables (nom, e-mail, état), sous deux intertitres, et tout le reste s'ouvre en modale : la carte reste lisible. La page `/administration/clients/:clientId` reste possible plus tard, l'API n'en dépend pas.
 > Utilisateurs triés par nom. Deux invitations simultanées du même nouvel e-mail : la seconde repasse par le cas « Utilisateur existant » au lieu d'un 500 (corrigé à la revue, non testé : la course ne se reproduit pas de façon fiable par l'API).
