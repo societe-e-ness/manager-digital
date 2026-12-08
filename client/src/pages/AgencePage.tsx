@@ -2,20 +2,21 @@ import { useEffect, useState } from "react";
 import {
   AdminNav,
   api,
-  CopyLink,
   InvitationForm,
   Modal,
+  SentLinkNotice,
   sendJson,
   UserStatus,
   type InvitationValues,
+  type SentLink,
   type UserSummary,
 } from "./administration.tsx";
 
 /** La modale : l'invitation d'un collègue (puis son lien à copier), ou la consultation d'un Utilisateur agence. */
 type Action =
   | { kind: "invite"; values: InvitationValues }
-  | { kind: "invited"; user: UserSummary; link: string }
-  | { kind: "view"; user: UserSummary; link?: string }; // `link` : après « Renvoyer le lien »
+  | { kind: "invited"; user: UserSummary; sent: SentLink }
+  | { kind: "view"; user: UserSummary; sent?: SentLink }; // `sent` : après « Renvoyer le lien »
 
 /**
  * Administration, page Agence : l'équipe agence. Tous ses membres sont au même niveau ; un collègue
@@ -43,21 +44,22 @@ export function AgencePage() {
   }
 
   async function invite(values: InvitationValues) {
-    const r = await api<{ user: UserSummary; link: string }>(
+    const r = await api<SentLink & { user: UserSummary }>(
       "/admin/agency-users",
       sendJson("POST", values),
     );
     if ("error" in r) return setModalError(r.error);
     await reload();
-    openAction({ kind: "invited", ...r.data });
+    const { user, ...sent } = r.data;
+    openAction({ kind: "invited", user, sent });
   }
 
   async function resendLink(user: UserSummary) {
-    const r = await api<{ link: string }>(`/admin/users/${user.id}/magic-link`, {
+    const r = await api<SentLink>(`/admin/users/${user.id}/magic-link`, {
       method: "POST",
     });
     if ("error" in r) return setModalError(r.error);
-    openAction({ kind: "view", user, link: r.data.link });
+    openAction({ kind: "view", user, sent: r.data });
   }
 
   function modal(open: Action) {
@@ -92,15 +94,11 @@ export function AgencePage() {
         )}
 
         {open.kind === "invited" && (
-          <>
-            <p className="rs-notice rs-notice-ok">
-              Invitation faite : {open.user.email} a toutes les
-              Fonctionnalités, sur tous les Sites. Transmettez-lui ce lien de
-              connexion : il est valable 15 minutes et ne sert qu'une fois. La
-              personne peut aussi se connecter par le SSO.
-            </p>
-            <CopyLink link={open.link} />
-          </>
+          <SentLinkNotice
+            intro={`Invitation faite : ${open.user.email} a toutes les Fonctionnalités, sur tous les Sites. La personne peut aussi se connecter par le SSO.`}
+            email={open.user.email}
+            sent={open.sent}
+          />
         )}
 
         {open.kind === "view" && (
@@ -113,15 +111,7 @@ export function AgencePage() {
                 </button>
               </div>
             </div>
-            {open.link && (
-              <>
-                <p className="rs-notice rs-notice-ok">
-                  Nouveau lien pour {open.user.email} : valable 15 minutes, il
-                  ne sert qu'une fois.
-                </p>
-                <CopyLink link={open.link} />
-              </>
-            )}
+            {open.sent && <SentLinkNotice intro="Nouveau lien de connexion." email={open.user.email} sent={open.sent} />}
           </>
         )}
       </Modal>

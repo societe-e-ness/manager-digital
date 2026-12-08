@@ -193,7 +193,7 @@ model LoginToken {
   id         Int       @id @default(autoincrement())
   user_id    Int
   hash       String    @unique // SHA-256 du jeton : jamais stocké en clair
-  expires_at DateTime // ~15 minutes
+  expires_at DateTime // 15 minutes (secours), 7 jours (invitation, renvoi depuis l'Administration)
   used_at    DateTime? // usage unique : rempli dès la validation
   created_at DateTime  @default(now())
 

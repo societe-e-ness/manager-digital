@@ -32,12 +32,14 @@ export interface InvitationInput {
 
 /**
  * Le résultat d'une invitation : `created` (201), ou rattachement d'un Utilisateur existant (200),
- * sans lien sauf s'il n'avait plus aucun Client.
+ * sans lien sauf s'il n'avait plus aucun Client. `email_sent` : l'e-mail d'invitation est parti
+ * (faux sans lien) ; le lien reste à copier en dépannage.
  */
 interface Invitation {
   created: boolean;
   user: ReturnType<typeof toUserView>;
   link: string | null;
+  email_sent: boolean;
 }
 
 /**
@@ -85,8 +87,9 @@ export class UsersService {
         throw e;
       }
       // sans autre Client, il n'avait plus aucun accès : il lui faut de quoi revenir
-      const link = existing._count.clients === 0 ? await this.auth.issueMagicLink(existing) : null;
-      return { created: false, user: toUserView(existing), link };
+      const noLink = { link: null, email_sent: false };
+      const sent = existing._count.clients === 0 ? toSentLink(await this.auth.issueMagicLink(existing, "invitation")) : noLink;
+      return { created: false, user: toUserView(existing), ...sent };
     }
 
     let created: UserRow;
@@ -105,8 +108,8 @@ export class UsersService {
       if (isPrismaError(e, "P2002") && !retried) return this.inviteToClient(clientId, input, true);
       throw e;
     }
-    const link = await this.auth.issueMagicLink(created);
-    return { created: true, user: toUserView(created), link };
+    const sent = toSentLink(await this.auth.issueMagicLink(created, "invitation"));
+    return { created: true, user: toUserView(created), ...sent };
   }
 
   /**
@@ -226,15 +229,18 @@ export class UsersService {
       if (isPrismaError(e, "P2002")) throw userEmailTaken(input.email); // invité en parallèle entre-temps
       throw e;
     }
-    const link = await this.auth.issueMagicLink(created);
-    return { user: toUserView(created), link };
+    const sent = toSentLink(await this.auth.issueMagicLink(created, "invitation"));
+    return { user: toUserView(created), ...sent };
   }
 
-  /** Un lien magique de connexion pour un Utilisateur, client ou agence : renvoyé depuis l'Administration. */
+  /**
+   * Un lien magique de connexion pour un Utilisateur, client ou agence : renvoyé depuis l'Administration,
+   * par e-mail, et à copier en dépannage.
+   */
   async sendMagicLink(userId: number) {
-    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true } });
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true } });
     if (!user) throw userNotFound(userId);
-    return { link: await this.auth.issueMagicLink(user) };
+    return toSentLink(await this.auth.issueMagicLink(user, "resend"));
   }
 
   /** Lit le corps d'une modification de droits : `features`, la liste des slugs cochés. */
@@ -254,6 +260,11 @@ export class UsersService {
     if (!name) throw invalidUser("name requis");
     return { email, name };
   }
+}
+
+/** Un lien magique produit pour l'Administration, tel que la réponse le montre : à copier, et son e-mail est-il parti ? */
+function toSentLink({ link, emailSent }: { link: string; emailSent: boolean }) {
+  return { link, email_sent: emailSent };
 }
 
 function userNotFound(id: number) {

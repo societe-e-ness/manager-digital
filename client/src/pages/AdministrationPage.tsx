@@ -2,13 +2,14 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AdminNav,
   api,
-  CopyLink,
   InvitationForm,
   Modal,
+  SentLinkNotice,
   sendJson,
   UserStatus,
   type InvitationValues,
   type Result,
+  type SentLink,
   type UserSummary,
 } from "./administration.tsx";
 
@@ -102,8 +103,8 @@ type SiteAction =
 /** … ou, dans la modale, l'invitation d'un Utilisateur (puis son lien à copier), sa consultation ou son retrait du Client. */
 type UserAction =
   | { id: number; kind: "invite-user"; values: InvitationValues }
-  | { id: number; kind: "invited-user"; user: User; link: string | null }
-  | { id: number; kind: "view-user"; user: User; link?: string } // `link` : après « Renvoyer le lien »
+  | { id: number; kind: "invited-user"; user: User; sent: SentLink | null } // `null` : Utilisateur existant rattaché, sans lien
+  | { id: number; kind: "view-user"; user: User; sent?: SentLink } // `sent` : après « Renvoyer le lien »
   | { id: number; kind: "remove-user"; user: User };
 
 type ModalAction = SiteAction | UserAction;
@@ -494,25 +495,26 @@ export function AdministrationPage() {
     await finishAction(result, `Site ${site.domain} supprimé.`);
   }
 
-  // la modale reste ouverte après l'invitation : elle montre le lien à copier
+  // la modale reste ouverte après l'invitation : elle dit si l'e-mail est parti et montre le lien à copier
   async function inviteUser(client: Client, values: InvitationValues) {
-    const result = await api<{ user: User; link: string | null }>(
+    const result = await api<{ user: User; link: string | null; email_sent: boolean }>(
       `/admin/clients/${client.id}/users`,
       sendJson("POST", values),
     );
     if ("error" in result) return setCardError(result.error);
     await reload();
-    openAction({ id: client.id, kind: "invited-user", ...result.data });
+    const { user, link, email_sent } = result.data;
+    openAction({ id: client.id, kind: "invited-user", user, sent: link ? { link, email_sent } : null });
   }
 
-  // la modale reste ouverte : elle montre le nouveau lien à copier
+  // la modale reste ouverte : elle dit si l'e-mail est parti et montre le nouveau lien à copier
   async function resendLink(client: Client, user: User) {
-    const result = await api<{ link: string }>(
+    const result = await api<SentLink>(
       `/admin/users/${user.id}/magic-link`,
       { method: "POST" },
     );
     if ("error" in result) return setCardError(result.error);
-    openAction({ id: client.id, kind: "view-user", user, link: result.data.link });
+    openAction({ id: client.id, kind: "view-user", user, sent: result.data });
   }
 
   async function removeUser(client: Client, user: User) {
@@ -595,15 +597,12 @@ export function AdministrationPage() {
         )}
 
         {open.kind === "invited-user" &&
-          (open.link ? (
-            <>
-              <p className="rs-notice rs-notice-ok">
-                {client.name} : invitation faite. Transmettez ce lien de
-                connexion à {open.user.email} : il est valable 15 minutes et ne
-                sert qu'une fois. La personne peut aussi se connecter par le SSO.
-              </p>
-              <CopyLink link={open.link} />
-            </>
+          (open.sent ? (
+            <SentLinkNotice
+              intro={`${client.name} : invitation faite. La personne peut aussi se connecter par le SSO.`}
+              email={open.user.email}
+              sent={open.sent}
+            />
           ) : (
             <p className="rs-notice rs-notice-ok">
               Utilisateur existant rattaché à « {client.name} » : il garde son
@@ -633,15 +632,7 @@ export function AdministrationPage() {
                 </button>
               </div>
             </div>
-            {open.link && (
-              <>
-                <p className="rs-notice rs-notice-ok">
-                  Nouveau lien pour {open.user.email} : valable 15 minutes, il
-                  ne sert qu'une fois.
-                </p>
-                <CopyLink link={open.link} />
-              </>
-            )}
+            {open.sent && <SentLinkNotice intro="Nouveau lien de connexion." email={open.user.email} sent={open.sent} />}
           </>
         )}
 

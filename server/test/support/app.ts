@@ -1,15 +1,20 @@
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { AppModule } from "../../src/app.module";
-import { MagicLinkSender } from "../../src/core/auth/magic-link.sender";
+import { MagicLinkSender, type MagicLinkMessage } from "../../src/core/auth/magic-link.sender";
 import { DatabaseService } from "../../src/core/database/database.service";
 
-/** Garde les liens magiques au lieu de les envoyer, pour que les tests les lisent. */
+/**
+ * Garde les liens magiques au lieu de les envoyer, pour que les tests les lisent.
+ * `failing` : l'envoi échoue, comme un SMTP en panne (à remettre à false entre deux tests).
+ */
 export class FakeMagicLinkSender extends MagicLinkSender {
-  readonly sent: { email: string; link: string }[] = [];
+  readonly sent: MagicLinkMessage[] = [];
+  failing = false;
 
-  async send(email: string, link: string) {
-    this.sent.push({ email, link });
+  async send(message: MagicLinkMessage) {
+    if (this.failing) throw new Error("SMTP en panne (test)");
+    this.sent.push(message);
   }
 }
 

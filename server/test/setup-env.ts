@@ -21,3 +21,5 @@ process.env.OIDC_ISSUER = "https://auth.test";
 process.env.OIDC_CLIENT_ID = "manager-digital";
 process.env.OIDC_CLIENT_SECRET = "test-oidc-secret";
 process.env.OIDC_RESOURCE = "https://manager-digital.test/";
+// aucun e-mail réel : le SMTP éventuel de .env est ignoré (les tests branchent un faux point d'envoi)
+process.env.SMTP_HOST = "";

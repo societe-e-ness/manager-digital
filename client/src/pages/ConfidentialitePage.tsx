@@ -78,6 +78,7 @@ export function ConfidentialitePage() {
         <ul>
           <li>Meta, pour publier sur vos pages et comptes, à votre demande ;</li>
           <li>nos hébergeurs, Vercel (application) et Supabase (base de données), qui les stockent pour notre compte ;</li>
+          <li>Infomaniak, qui achemine les e-mails de connexion ;</li>
           <li>l'agence e-Ness et les utilisateurs de votre entreprise autorisés sur les sites concernés.</li>
         </ul>
       </section>
@@ -98,7 +99,7 @@ export function ConfidentialitePage() {
         <ul>
           <li>Tous les échanges passent par HTTPS.</li>
           <li>Les jetons d'accès Meta sont chiffrés en base (AES-256-GCM).</li>
-          <li>La connexion se fait par le compte e-Ness ou par un lien à usage unique, valable 15 minutes.</li>
+          <li>La connexion se fait par le compte e-Ness ou par un lien à usage unique, envoyé par e-mail et limité dans le temps.</li>
           <li>Chaque utilisateur n'accède qu'aux sites et fonctionnalités que l'agence lui a ouverts.</li>
         </ul>
       </section>
