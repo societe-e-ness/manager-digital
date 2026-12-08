@@ -1,0 +1,106 @@
+# Intégration continue : vérifie chaque pull request et chaque commit de main.
+#
+# Tout tourne sur une machine jetable de GitHub, avec un Postgres vide : aucun
+# accès à la recette ni à la prod, aucun secret. Les valeurs ci-dessous sont
+# factices.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Sur une PR, un nouveau push annule le passage précédent, devenu inutile. Sur
+# main, chaque commit garde son propre passage : le déploiement vérifiera le
+# résultat du commit qu'il met en ligne.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  # Le code compile-t-il ? Sans base de données : rapide, et une erreur de
+  # typage se voit même si les tests ne peuvent pas tourner.
+  build:
+    name: Typage et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Prisma exige cette variable pour démarrer, même sans se connecter.
+    env:
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/inutilisee
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prisma:validate -w server
+      # Le client Prisma (server/src/generated) n'est pas versionné : il est
+      # produit à partir de schema.prisma.
+      - run: npm run prisma:generate -w server
+      - run: npm run typecheck
+      - run: npm run build
+
+  # Le code fait-il ce qu'il doit ? Tests unitaires et tests HTTP (e2e) sur une
+  # vraie base Postgres, avec Meta et auth.eness simulés par les tests.
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: manager_digital_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Remplace server/.env (absent en CI). Deux bases : les tests HTTP exigent
+    # la leur (nom en _test, vidée entre chaque test), distincte de celle de
+    # l'application, que certains tests unitaires utilisent directement.
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/manager_digital
+      DIRECT_URL: postgresql://ci:ci@127.0.0.1:5432/manager_digital
+      TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/manager_digital_test
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run prisma:generate -w server
+      # Le conteneur ne crée que la base de test ; la seconde est créée ici,
+      # puis reçoit les migrations, comme le ferait un déploiement.
+      - run: psql postgresql://ci:ci@127.0.0.1:5432/postgres -c 'CREATE DATABASE manager_digital'
+      - run: npx prisma migrate deploy
+        working-directory: server
+      - run: npm test -w server
+      - run: npm run test:e2e -w server
+
+  # Séparé des tests : une faille publiée dans une dépendance ne doit pas
+  # masquer le résultat des tests, mais doit se voir.
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm audit --omit=dev --audit-level=high
