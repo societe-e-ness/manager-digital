@@ -30,7 +30,10 @@ export interface InvitationInput {
   name: string;
 }
 
-/** Le résultat d'une invitation : `created` (201) ou rattachement d'un Utilisateur existant (200, sans lien). */
+/**
+ * Le résultat d'une invitation : `created` (201), ou rattachement d'un Utilisateur existant (200),
+ * sans lien sauf s'il n'avait plus aucun Client.
+ */
 interface Invitation {
   created: boolean;
   user: ReturnType<typeof toUserView>;
@@ -53,6 +56,7 @@ export class UsersService {
    * Invite une personne dans un Client.
    * - e-mail inconnu : l'Utilisateur client est créé et rattaché, avec un lien de première connexion ;
    * - Utilisateur client d'un autre Client : il est rattaché, sans lien (il a déjà un accès) ;
+   * - Utilisateur client sans aucun Client (retiré du dernier) : il est rattaché, avec un lien ;
    * - déjà rattaché : 409 `user-already-in-client` ; Utilisateur agence : 409 `user-is-agency`.
    */
   async inviteToClient(clientId: number, input: InvitationInput, retried = false): Promise<Invitation> {
@@ -61,7 +65,7 @@ export class UsersService {
 
     const existing = await this.db.user.findFirst({
       where: { email: { equals: input.email, mode: "insensitive" } },
-      select: { ...USER_VIEW, type: true },
+      select: { ...USER_VIEW, type: true, _count: { select: { ...USER_VIEW._count.select, clients: true } } },
     });
     if (existing) {
       if (existing.type === "AGENCY") {
@@ -80,7 +84,9 @@ export class UsersService {
         }
         throw e;
       }
-      return { created: false, user: toUserView(existing), link: null };
+      // sans autre Client, il n'avait plus aucun accès : il lui faut de quoi revenir
+      const link = existing._count.clients === 0 ? await this.auth.issueMagicLink(existing) : null;
+      return { created: false, user: toUserView(existing), link };
     }
 
     let created: UserRow;
@@ -124,7 +130,7 @@ export class UsersService {
     const member = await this.db.userClient.findUnique({
       where: { user_id_client_id: { user_id: userId, client_id: site.client_id } },
     });
-    if (!member) throw userNotInClient(userId, siteId);
+    if (!member) throw userNotInClient(`L'Utilisateur ${userId} n'est pas rattaché au Client du Site ${siteId}`);
 
     // ouvertes sur le Site, ou déjà accordées (fermées depuis) ; une Fonctionnalité d'Administration
     // ou inconnue n'est jamais ouverte sur un Site
@@ -156,6 +162,37 @@ export class UsersService {
     return { site_id: siteId, features: granted.map((g) => g.feature.slug) };
   }
 
+  /**
+   * Retire un Utilisateur d'un Client. Partent avec le rattachement, dans la même transaction : ses
+   * surcharges sur les Sites de ce Client, et ses connexions du Plugin WP sur ces Sites (révoquées :
+   * une réinvitation les aurait rendues valides). Ses droits sur ses autres Clients ne bougent pas,
+   * ni ses Packs (hors périmètre de l'Administration) ; retiré de son dernier Client, il garde son compte.
+   */
+  async removeFromClient(clientId: number, userId: number) {
+    const client = await this.db.client.findUnique({ where: { id: clientId }, select: { id: true } });
+    if (!client) throw clientNotFound(clientId);
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true } });
+    if (!user) throw userNotFound(userId);
+
+    await this.db.$transaction(async (tx) => {
+      const { count } = await tx.userClient.deleteMany({ where: { user_id: userId, client_id: clientId } });
+      if (count === 0) throw userNotInClient(`L'Utilisateur ${userId} n'est pas rattaché à ce Client`);
+      const onClientSites = { user_id: userId, site: { client_id: clientId } };
+      await tx.userFeature.deleteMany({ where: onClientSites });
+      await tx.pluginAuthorization.updateMany({
+        where: { ...onClientSites, revoked_at: null },
+        data: { revoked_at: new Date() },
+      });
+    });
+  }
+
+  /** Un lien magique de connexion pour un Utilisateur, client ou agence : renvoyé depuis l'Administration. */
+  async sendMagicLink(userId: number) {
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true } });
+    if (!user) throw userNotFound(userId);
+    return { link: await this.auth.issueMagicLink(user) };
+  }
+
   /** Lit le corps d'une modification de droits : `features`, la liste des slugs cochés. */
   parseSiteRights(body: unknown): string[] {
     const features = readSlugs(asFields(body).features, invalidUser);
@@ -179,13 +216,8 @@ function userNotFound(id: number) {
   return new ProblemException(HttpStatus.NOT_FOUND, "user-not-found", "Utilisateur introuvable", `Utilisateur ${id} introuvable`);
 }
 
-function userNotInClient(userId: number, siteId: number) {
-  return new ProblemException(
-    HttpStatus.NOT_FOUND,
-    "user-not-in-client",
-    "Utilisateur non rattaché",
-    `L'Utilisateur ${userId} n'est pas rattaché au Client du Site ${siteId}`,
-  );
+function userNotInClient(detail: string) {
+  return new ProblemException(HttpStatus.NOT_FOUND, "user-not-in-client", "Utilisateur non rattaché", detail);
 }
 
 function userIsAgency(detail: string) {

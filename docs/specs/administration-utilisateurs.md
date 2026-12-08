@@ -83,8 +83,8 @@ L'invitation crée l'Utilisateur et produit un lien magique de première connexi
 Toutes les routes sont sous `/admin`, authentifiées par session et protégées par la garde agence. Corps de requête en camelCase, réponses en snake_case. Les erreurs suivent le RFC 9457 (Problem Details).
 
 - **Lister les Clients** (existant) : chaque Client gagne ses Utilisateurs, avec leur identifiant, e-mail, nom, `sso_linked`, `has_logged_in`, et leurs droits sur les Sites de ce Client (`rights`, une entrée par Site : identifiant du Site et slugs des Fonctionnalités).
-- **Inviter dans un Client** (`POST /admin/clients/:id/users`, avec e-mail et nom) : 201 avec l'Utilisateur et le lien quand il est créé ; 200 avec l'Utilisateur et un lien nul quand un Utilisateur client existant est rattaché.
-- **Retirer d'un Client** (`DELETE /admin/clients/:id/users/:userId`) : 204. Retire le rattachement et les surcharges de l'Utilisateur sur les Sites de ce Client.
+- **Inviter dans un Client** (`POST /admin/clients/:id/users`, avec e-mail et nom) : 201 avec l'Utilisateur et le lien quand il est créé ; 200 avec l'Utilisateur et un lien nul quand un Utilisateur client existant est rattaché (avec un lien s'il n'avait plus aucun Client).
+- **Retirer d'un Client** (`DELETE /admin/clients/:id/users/:userId`) : 204. Retire le rattachement et les surcharges de l'Utilisateur sur les Sites de ce Client, et révoque ses connexions du Plugin WP sur ces Sites.
 - **Droits sur un Site** (`PUT /admin/users/:id/sites/:siteId/features`, avec la liste des slugs) : 200 avec l'identifiant du Site et la liste à jour. La liste remplace les surcharges ADD de l'Utilisateur sur ce Site ; les surcharges REMOVE ne sont pas touchées.
 - **Renvoyer un lien** (`POST /admin/users/:id/magic-link`) : 200 avec le lien, pour un Utilisateur client ou agence.
 - **Lister l'équipe agence** (`GET /admin/agency-users`) : identifiant, e-mail, nom, `sso_linked`, `has_logged_in`.
@@ -108,6 +108,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 - **Invitation dans un Client** :
   - e-mail inconnu : l'Utilisateur client est créé, rattaché au Client, et un lien magique est produit ;
   - Utilisateur client d'un autre Client : il est rattaché, aucun lien n'est produit, son nom n'est pas modifié ;
+  - Utilisateur client sans aucun Client (retiré de son dernier) : il est rattaché, et un lien magique est produit, puisqu'il n'a plus aucun accès ;
   - Utilisateur déjà rattaché à ce Client : `user-already-in-client` ;
   - Utilisateur agence : `user-is-agency`.
 - **Invitation dans l'équipe agence** : l'Utilisateur agence est créé avec une surcharge ADD de chaque Fonctionnalité pour tous les Sites, `admin.*` compris, comme l'Utilisateur agence du seed. Un e-mail déjà pris, par qui que ce soit, renvoie `user-email-taken`.

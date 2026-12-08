@@ -120,11 +120,12 @@ type SiteAction =
   | { id: number; kind: "edit-site"; site: Site; values: SiteFormValues }
   | { id: number; kind: "delete-site"; site: Site; word: string };
 
-/** … ou, dans la modale, l'invitation d'un Utilisateur (puis son lien à copier), ou sa consultation. */
+/** … ou, dans la modale, l'invitation d'un Utilisateur (puis son lien à copier), sa consultation ou son retrait du Client. */
 type UserAction =
   | { id: number; kind: "invite-user"; values: InvitationValues }
   | { id: number; kind: "invited-user"; user: User; link: string | null }
-  | { id: number; kind: "view-user"; user: User };
+  | { id: number; kind: "view-user"; user: User; link?: string } // `link` : après « Renvoyer le lien »
+  | { id: number; kind: "remove-user"; user: User };
 
 type ModalAction = SiteAction | UserAction;
 type Action = ClientAction | ModalAction;
@@ -687,6 +688,27 @@ export function AdministrationPage() {
     openAction({ id: client.id, kind: "invited-user", ...result.data });
   }
 
+  // la modale reste ouverte : elle montre le nouveau lien à copier
+  async function resendLink(client: Client, user: User) {
+    const result = await api<{ link: string }>(
+      `/admin/users/${user.id}/magic-link`,
+      { method: "POST" },
+    );
+    if ("error" in result) return setCardError(result.error);
+    openAction({ id: client.id, kind: "view-user", user, link: result.data.link });
+  }
+
+  async function removeUser(client: Client, user: User) {
+    const result = await api<void>(
+      `/admin/clients/${client.id}/users/${user.id}`,
+      { method: "DELETE" },
+    );
+    await finishAction(
+      result,
+      `${user.name ?? user.email} retiré de « ${client.name} ».`,
+    );
+  }
+
   // un appel par Site modifié ; la première erreur s'affiche dans la modale
   async function saveRights(user: User, changes: SiteRights[]) {
     const results = await Promise.all(
@@ -712,7 +734,7 @@ export function AdministrationPage() {
     const close = () => openAction(null);
     // les droits viennent de la liste rechargée : la réponse de l'invitation ne les porte pas
     const current =
-      open.kind !== "invite-user" &&
+      (open.kind === "view-user" || open.kind === "invited-user") &&
       client.users.find((u) => u.id === open.user.id);
     const rights = current && (
       <>
@@ -759,9 +781,9 @@ export function AdministrationPage() {
           (open.link ? (
             <>
               <p className="rs-notice rs-notice-ok">
-                Invitation créée. Transmettez ce lien à {open.user.email} : il
-                est valable 15 minutes et ne sert qu'une fois. La personne peut
-                aussi se connecter par le SSO.
+                {client.name} : invitation faite. Transmettez ce lien de
+                connexion à {open.user.email} : il est valable 15 minutes et ne
+                sert qu'une fois. La personne peut aussi se connecter par le SSO.
               </p>
               <CopyLink link={open.link} />
             </>
@@ -773,9 +795,68 @@ export function AdministrationPage() {
           ))}
 
         {open.kind === "view-user" && (
-          <p>
-            <UserStatus user={open.user} />
-          </p>
+          <>
+            <div className="rs-card-head">
+              <UserStatus user={open.user} />
+              <div className="rs-actions">
+                <button
+                  type="button"
+                  onClick={() => resendLink(client, open.user)}
+                >
+                  Renvoyer le lien
+                </button>
+                <button
+                  type="button"
+                  className="rs-danger"
+                  onClick={() =>
+                    openAction({ id: open.id, kind: "remove-user", user: open.user })
+                  }
+                >
+                  Retirer du Client
+                </button>
+              </div>
+            </div>
+            {open.link && (
+              <>
+                <p className="rs-notice rs-notice-ok">
+                  Nouveau lien pour {open.user.email} : valable 15 minutes, il
+                  ne sert qu'une fois.
+                </p>
+                <CopyLink link={open.link} />
+              </>
+            )}
+          </>
+        )}
+
+        {open.kind === "remove-user" && (
+          <form
+            className="rs-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              removeUser(client, open.user);
+            }}
+          >
+            <div className="rs-wide rs-notice rs-notice-error">
+              Retirer {open.user.name ?? open.user.email} de « {client.name} » :
+              <ul>
+                <li>coupe son accès aux Sites de ce Client ;</li>
+                <li>efface ses droits sur ces Sites ;</li>
+                <li>déconnecte le Plugin WP qu'il a relié à ces Sites.</li>
+              </ul>
+              Il garde son compte et ses accès aux autres Clients.
+            </div>
+            <div className="rs-actions">
+              <button
+                type="button"
+                onClick={() => openAction({ ...open, kind: "view-user" })}
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rs-danger">
+                Retirer du Client
+              </button>
+            </div>
+          </form>
         )}
 
         {rights}

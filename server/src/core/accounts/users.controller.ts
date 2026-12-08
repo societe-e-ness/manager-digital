@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Param, ParseIntPipe, Post, Put, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { AgencyGuard } from "../authorization/agency.guard";
 import { UsersService } from "./users.service";
@@ -7,12 +7,18 @@ import { UsersService } from "./users.service";
  * Administration des Utilisateurs, réservée aux Utilisateurs agence (403 `agency-only` sinon) :
  *   POST /admin/clients/:id/users { email, name }
  *        → 201 { user, link } : Utilisateur client créé et rattaché, lien de première connexion ;
- *          200 { user, link: null } : Utilisateur client existant rattaché, sans lien ;
+ *          200 { user, link } : Utilisateur client existant rattaché ; `link` vaut null, sauf s'il
+ *          n'avait plus aucun Client ;
  *          409 `user-already-in-client` / `user-is-agency`, 400 `user-invalid-request`, 404 `client-not-found`
  *   PUT  /admin/users/:id/sites/:siteId/features { features: ["social.publish", …] }
  *        → 200 { site_id, features } : les surcharges ADD de l'Utilisateur sur ce Site, remplacées ;
  *          400 `user-invalid-request` (Fonctionnalité non ouverte sur le Site, sauf surcharge déjà accordée), 409 `user-is-agency`,
  *          404 `user-not-found` / `site-not-found` / `user-not-in-client`
+ *   DELETE /admin/clients/:id/users/:userId
+ *        → 204 : rattachement retiré, avec ses droits et ses connexions du Plugin WP sur les Sites de ce Client ;
+ *          404 `client-not-found` / `user-not-found` / `user-not-in-client`
+ *   POST /admin/users/:id/magic-link
+ *        → 200 { link } : un lien magique de connexion (Utilisateur client ou agence) ; 404 `user-not-found`
  */
 @Controller("admin")
 @UseGuards(AgencyGuard)
@@ -37,5 +43,17 @@ export class UsersController {
     @Body() body: unknown,
   ) {
     return this.users.setSiteRights(id, siteId, this.users.parseSiteRights(body));
+  }
+
+  @Delete("clients/:id/users/:userId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeFromClient(@Param("id", ParseIntPipe) id: number, @Param("userId", ParseIntPipe) userId: number) {
+    return this.users.removeFromClient(id, userId);
+  }
+
+  @Post("users/:id/magic-link")
+  @HttpCode(HttpStatus.OK)
+  sendMagicLink(@Param("id", ParseIntPipe) id: number) {
+    return this.users.sendMagicLink(id);
   }
 }
