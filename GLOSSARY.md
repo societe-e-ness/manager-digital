@@ -14,6 +14,10 @@ Un membre de l'agence. Il peut agir pour tous les Clients.
 **Utilisateur client** :
 Une personne rattachée à un ou plusieurs Clients. Son accès est limité aux Sites et aux réseaux sociaux de ces Clients.
 
+**Invitation** :
+La création d'un Utilisateur par l'agence, depuis l'Administration, avec un lien magique pour sa première connexion. Un Utilisateur client qui existe déjà est simplement rattaché au nouveau Client, sans lien, sauf s'il n'avait plus aucun Client. Un Utilisateur agence invité reçoit toutes les Fonctionnalités, sur tous les Sites ; l'e-mail ne doit appartenir à personne.
+_Éviter_ : inscription (personne ne crée son propre compte)
+
 ## Sites
 
 **Site** :
@@ -38,7 +42,7 @@ Un ensemble de Fonctionnalités attribué d'un coup à un Utilisateur, pour un S
 _Éviter_ : module, offre
 
 **Administration** :
-L'espace du Manager Digital réservé aux Utilisateurs agence, où l'on crée, modifie et supprime les Clients et leurs Sites.
+L'espace du Manager Digital réservé aux Utilisateurs agence, où l'on gère les Clients, leurs Sites et les Utilisateurs : on les crée, on les modifie, on invite les Utilisateurs et on leur attribue leurs droits.
 _Éviter_ : back-office, admin
 
 ## Réseaux sociaux

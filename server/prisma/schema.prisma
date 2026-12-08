@@ -188,7 +188,7 @@ model SiteFeature {
 // Authentification (lien magique + sessions)
 // ─────────────────────────────────────────────
 
-// liens magiques envoyés par email (utilisateurs CLIENT uniquement)
+// liens magiques : connexion de secours pour tous (ADR 0001), et première connexion après une invitation (ADR 0003)
 model LoginToken {
   id         Int       @id @default(autoincrement())
   user_id    Int

@@ -72,6 +72,7 @@ describe("Administration : Clients (HTTP)", () => {
         ...emptyCard,
         created_at: expect.any(String),
         sites: [],
+        users: [],
       },
       {
         id: clientA,
@@ -94,6 +95,19 @@ describe("Administration : Clients (HTTP)", () => {
             name: "Martin",
             description: null,
             features: [],
+          },
+        ],
+        users: [
+          {
+            id: expect.any(Number),
+            email: "marie@martin.fr",
+            name: null,
+            sso_linked: false,
+            has_logged_in: false,
+            rights: [
+              { site_id: expect.any(Number), features: [] },
+              { site_id: expect.any(Number), features: [] },
+            ],
           },
         ],
       },
@@ -125,6 +139,7 @@ describe("Administration : Clients (HTTP)", () => {
         siret: "12345678900012",
         created_at: expect.any(String),
         sites: [],
+        users: [],
       });
       const list = await alice.get("/admin/clients").expect(200);
       expect(list.body.map((c: { name: string }) => c.name)).toEqual([

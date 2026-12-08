@@ -1,5 +1,4 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
-import { Prisma } from "../../generated/prisma/client";
 import { DatabaseService } from "../database/database.service";
 import { ProblemException } from "../common/problems/problem.exception";
 import { domainVariants, isSiteDomain, siteDomain } from "../common/domain";
@@ -7,6 +6,16 @@ import {
   ADMIN_FEATURE_PREFIX,
   isAdminFeature,
 } from "../authorization/admin-features";
+import {
+  asFields,
+  clientNotFound,
+  EMAIL,
+  isPrismaError,
+  readSlugs,
+  readText,
+  siteNotFound,
+} from "./shared";
+import { USER_VIEW, toUserView } from "./users.service";
 
 /** Ce que l'Administration montre d'un Site ; ses Fonctionnalités sont mises à plat par `toSiteView`. */
 const SITE_VIEW = {
@@ -20,7 +29,7 @@ const SITE_VIEW = {
   },
 } as const;
 
-/** Ce que l'Administration montre d'un Client : ses informations et ses Sites. */
+/** Ce que l'Administration montre d'un Client : ses informations, ses Sites et ses Utilisateurs. */
 const CLIENT_VIEW = {
   id: true,
   name: true,
@@ -31,6 +40,22 @@ const CLIENT_VIEW = {
   siret: true,
   created_at: true,
   sites: { select: SITE_VIEW, orderBy: { domain: "asc" } },
+  users: {
+    select: {
+      user: {
+        select: {
+          ...USER_VIEW,
+          // ses droits propres à un Site ; `toClientView` ne garde que les Sites de ce Client
+          features: {
+            where: { effect: "ADD", site_id: { not: null } },
+            select: { site_id: true, feature: { select: { slug: true } } },
+            orderBy: { feature: { slug: "asc" } },
+          },
+        },
+      },
+    },
+    orderBy: { user: { name: "asc" } },
+  },
 } as const;
 
 type WithFeatures = { features: { feature: { slug: string } }[] };
@@ -40,11 +65,27 @@ function toSiteView<S extends WithFeatures>({ features, ...site }: S) {
   return { ...site, features: features.map((f) => f.feature.slug) };
 }
 
-function toClientView<C extends { sites: WithFeatures[] }>({
-  sites,
-  ...client
-}: C) {
-  return { ...client, sites: sites.map((s) => toSiteView(s)) };
+type UserWithRights = Parameters<typeof toUserView>[0] & {
+  features: { site_id: number | null; feature: { slug: string } }[];
+};
+
+/** Chaque Utilisateur avec ses droits (`rights`) : une entrée par Site du Client, ses surcharges ADD propres au Site. */
+function toClientView<
+  C extends { sites: ({ id: number } & WithFeatures)[]; users: { user: UserWithRights }[] },
+>({ sites, users, ...client }: C) {
+  return {
+    ...client,
+    sites: sites.map((s) => toSiteView(s)),
+    users: users.map(({ user: { features, ...user } }) => ({
+      ...toUserView(user),
+      rights: sites.map((s) => ({
+        site_id: s.id,
+        features: features
+          .filter((f) => f.site_id === s.id)
+          .map((f) => f.feature.slug),
+      })),
+    })),
+  };
 }
 
 /** Les informations d'un Client saisies dans l'Administration, une fois nettoyées. */
@@ -345,7 +386,7 @@ export class AccountsService {
       domain,
       name,
       description: readDescription(fields) ?? null,
-      features: readSlugs(fields.features) ?? [],
+      features: readSlugs(fields.features, invalidSite) ?? [],
     };
   }
 
@@ -372,41 +413,12 @@ export class AccountsService {
     return {
       name,
       description: readDescription(fields),
-      features: readSlugs(fields.features),
+      features: readSlugs(fields.features, invalidSite),
     };
   }
 }
 
-/** Volontairement simple : une seule @, rien de vide autour, un point dans le domaine. */
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 const DESCRIPTION_MAX = 1000;
-
-/** P2002 : violation d'unicité ; P2025 : enregistrement introuvable. */
-function isPrismaError(e: unknown, code: "P2002" | "P2025") {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === code;
-}
-
-/** Le corps d'une requête, vu comme un objet (vide s'il n'en est pas un). */
-function asFields(body: unknown) {
-  return (typeof body === "object" && body !== null ? body : {}) as Record<
-    string,
-    unknown
-  >;
-}
-
-/** Un champ texte du corps : absent → undefined, null ou vide → null, sinon nettoyé des espaces en bord. */
-function readText(
-  fields: Record<string, unknown>,
-  key: string,
-  invalid: (detail: string) => ProblemException,
-) {
-  const value = fields[key];
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  if (typeof value !== "string") throw invalid(`${key} : texte attendu`);
-  return value.trim() || null;
-}
 
 /** Une adresse collée ramenée au domaine du Site, qui doit être un nom d'hôte valide. */
 function normalizeDomain(address: string) {
@@ -431,39 +443,12 @@ function readDescription(fields: Record<string, unknown>) {
   return description;
 }
 
-/** La liste `features` : absente → undefined ; sinon des slugs, sans doublon. */
-function readSlugs(value: unknown) {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || !value.every((s) => typeof s === "string")) {
-    throw invalidSite("features : liste de slugs attendue");
-  }
-  return [...new Set(value)];
-}
-
-function siteNotFound(id: number) {
-  return new ProblemException(
-    HttpStatus.NOT_FOUND,
-    "site-not-found",
-    "Site introuvable",
-    `Site ${id} introuvable`,
-  );
-}
-
 function invalidSite(detail: string) {
   return new ProblemException(
     HttpStatus.BAD_REQUEST,
     "site-invalid-request",
     "Site invalide",
     detail,
-  );
-}
-
-function clientNotFound(id: number) {
-  return new ProblemException(
-    HttpStatus.NOT_FOUND,
-    "client-not-found",
-    "Client introuvable",
-    `Client ${id} introuvable`,
   );
 }
 

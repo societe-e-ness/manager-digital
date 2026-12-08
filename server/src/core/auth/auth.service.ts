@@ -45,8 +45,14 @@ export class AuthService {
    */
   async requestMagicLink(email: string, returnTo?: unknown) {
     const user = await this.findUserByEmail(email);
-    if (!user) return;
+    if (user) await this.issueMagicLink(user, returnTo);
+  }
 
+  /**
+   * Crée un lien magique pour cet Utilisateur, le confie au point d'envoi et le renvoie.
+   * Sert aussi à l'Administration (invitation, renvoi du lien), qui affiche le lien à copier.
+   */
+  async issueMagicLink(user: { id: number; email: string }, returnTo?: unknown) {
     const token = newToken();
     await this.db.loginToken.create({
       data: { user_id: user.id, hash: sha256(token), expires_at: new Date(Date.now() + MAGIC_LINK_TTL_MS) },
@@ -56,6 +62,7 @@ export class AuthService {
     link.searchParams.set("token", token);
     if (returnTo !== undefined) link.searchParams.set("returnTo", safeReturnTo(returnTo));
     await this.sender.send(user.email, link.toString());
+    return link.toString();
   }
 
   /** Consomme le lien (usage unique) et ouvre une session. */

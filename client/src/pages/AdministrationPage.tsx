@@ -1,12 +1,16 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { API } from "../api.ts";
+  AdminNav,
+  api,
+  CopyLink,
+  InvitationForm,
+  Modal,
+  sendJson,
+  UserStatus,
+  type InvitationValues,
+  type Result,
+  type UserSummary,
+} from "./administration.tsx";
 
 type Feature = { slug: string; name: string };
 type Site = {
@@ -25,7 +29,13 @@ type Client = {
   address: string | null;
   siret: string | null;
   sites: Site[];
+  users: User[];
 };
+type User = UserSummary & {
+  /** Une entrée par Site du Client : les Fonctionnalités cochées pour cet Utilisateur. */
+  rights: SiteRights[];
+};
+type SiteRights = { site_id: number; features: string[] };
 
 const EMPTY_FORM = {
   name: "",
@@ -77,19 +87,6 @@ const confirmationWord = (name: string) =>
 /** Le mot à taper pour supprimer un Site : dev2.eness-dev.com → dev2-eness-dev-com. */
 const siteConfirmationWord = (domain: string) => domain.replace(/\./g, "-");
 
-// les erreurs de l'API, d'après leur `type` stable ; à défaut, le `detail` renvoyé par l'API
-// (`client-has-sites` et `site-domain-taken` passent par leur `detail`, qui donne le nombre de Sites
-// ou le Client qui possède déjà le domaine)
-const MESSAGES: Record<string, string> = {
-  "agency-only": "L'Administration est réservée à l'agence.",
-  "client-name-taken": "Un Client porte déjà ce nom.",
-  "client-siret-taken": "Ce SIRET appartient déjà à un autre Client.",
-  "client-not-found": "Ce Client n'existe plus : rechargez la page.",
-  "site-not-found": "Ce Site n'existe plus : rechargez la page.",
-};
-
-type Result<T> = { data: T } | { error: string };
-
 /** L'action ouverte sur un Client (`id`) : dans sa carte, son formulaire ou la confirmation de suppression… */
 type ClientAction =
   | { id: number; kind: "edit"; values: ClientFormValues }
@@ -102,45 +99,20 @@ type SiteAction =
   | { id: number; kind: "edit-site"; site: Site; values: SiteFormValues }
   | { id: number; kind: "delete-site"; site: Site; word: string };
 
-type Action = ClientAction | SiteAction;
+/** … ou, dans la modale, l'invitation d'un Utilisateur (puis son lien à copier), sa consultation ou son retrait du Client. */
+type UserAction =
+  | { id: number; kind: "invite-user"; values: InvitationValues }
+  | { id: number; kind: "invited-user"; user: User; link: string | null }
+  | { id: number; kind: "view-user"; user: User; link?: string } // `link` : après « Renvoyer le lien »
+  | { id: number; kind: "remove-user"; user: User };
 
-const isSiteAction = (a: Action): a is SiteAction => a.kind.endsWith("-site");
+type ModalAction = SiteAction | UserAction;
+type Action = ClientAction | ModalAction;
 
-/** Appel à l'API avec le cookie de session ; sans session, retour à la connexion puis ici. */
-async function api<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<Result<T>> {
-  try {
-    const res = await fetch(`${API}${path}`, {
-      credentials: "include",
-      ...init,
-    });
-    if (res.status === 401) {
-      window.location.replace(
-        `/connexion?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-      );
-      return { error: "" };
-    }
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      return {
-        error: MESSAGES[body?.type] ?? body?.detail ?? `Erreur ${res.status}`,
-      };
-    }
-    return { data: res.status === 204 ? (undefined as T) : await res.json() };
-  } catch {
-    return {
-      error: "Manager Digital injoignable : réessayez dans un instant.",
-    };
-  }
-}
-
-const sendJson = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
+const isModalAction = (a: Action): a is ModalAction =>
+  a.kind.endsWith("-site") || a.kind.endsWith("-user");
+const isUserAction = (a: ModalAction): a is UserAction =>
+  a.kind.endsWith("-user");
 
 /** Le formulaire d'un Client, en création comme en modification. */
 function ClientForm(props: {
@@ -289,48 +261,87 @@ function SiteForm(props: {
 }
 
 /**
- * Une modale native (`<dialog>` ouvert par `showModal()`) : fond assombri, focus gardé dedans,
- * fermeture par Échap, par « Fermer » ou par un clic sur le fond. Toutes passent par l'événement
- * `close`, qui rend le focus à l'élément d'origine.
+ * Les droits d'un Utilisateur client, Site par Site : on ne coche que les Fonctionnalités ouvertes sur
+ * le Site. Une Fonctionnalité fermée depuis, mais encore accordée, reste cochée avec la mention : sa
+ * surcharge est sans effet tant que le Site ne la rouvre pas ; on peut la décocher, pas la redonner.
+ * Seuls les Sites modifiés sont envoyés.
  */
-function Modal(props: {
-  title: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
+function RightsForm(props: {
+  sites: Site[];
+  features: Feature[];
+  rights: SiteRights[];
+  onSubmit: (changes: SiteRights[]) => void;
+  onCancel: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  // le clic ne ferme que s'il a commencé sur le fond : une sélection de texte qui déborde du cadre ne ferme pas
-  const pressedOnBackdrop = useRef(false);
+  const initial = (siteId: number) =>
+    props.rights.find((r) => r.site_id === siteId)?.features ?? [];
+  const [chosen, setChosen] = useState<Record<number, string[]>>(() =>
+    Object.fromEntries(props.sites.map((s) => [s.id, initial(s.id)])),
+  );
 
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal(); // le mode strict monte deux fois
-  }, []);
+  if (props.sites.length === 0) {
+    return (
+      <p className="rs-muted">
+        Ce Client n'a aucun Site : ajoutez-en un pour donner des droits.
+      </p>
+    );
+  }
+
+  const toggle = (siteId: number, slug: string, checked: boolean) =>
+    setChosen({
+      ...chosen,
+      [siteId]: checked
+        ? [...chosen[siteId], slug]
+        : chosen[siteId].filter((s) => s !== slug),
+    });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const changes = props.sites.flatMap((site) => {
+      const features = [...chosen[site.id]].sort();
+      const unchanged = features.join() === [...initial(site.id)].sort().join();
+      return unchanged ? [] : [{ site_id: site.id, features }];
+    });
+    props.onSubmit(changes);
+  };
 
   return (
-    <dialog
-      ref={ref}
-      className="rs-modal"
-      aria-labelledby={titleId}
-      onClose={props.onClose}
-      onMouseDown={(e) => {
-        pressedOnBackdrop.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (pressedOnBackdrop.current && e.target === e.currentTarget)
-          ref.current?.close();
-      }}
-    >
-      <div className="rs-modal-body">
-        <div className="rs-card-head">
-          <h2 id={titleId}>{props.title}</h2>
-          <button type="button" onClick={() => ref.current?.close()}>
-            Fermer
-          </button>
-        </div>
-        {props.children}
+    <form className="rs-form" onSubmit={submit}>
+      {props.sites.map((site) => (
+        <fieldset key={site.id} className="rs-checks">
+          <legend>
+            <strong>{site.name}</strong>{" "}
+            <span className="rs-muted">{site.domain}</span>
+          </legend>
+          {props.features.map((f) => {
+            const open = site.features.includes(f.slug);
+            const granted = initial(site.id).includes(f.slug);
+            return (
+              <label key={f.slug} className={open ? undefined : "rs-closed"}>
+                <input
+                  type="checkbox"
+                  disabled={!open && !granted}
+                  checked={chosen[site.id].includes(f.slug)}
+                  onChange={(e) => toggle(site.id, f.slug, e.target.checked)}
+                />
+                {f.name}
+                {!open && (
+                  <span className="rs-hint">non ouverte sur ce Site</span>
+                )}
+              </label>
+            );
+          })}
+        </fieldset>
+      ))}
+      <div className="rs-actions">
+        <button type="button" onClick={props.onCancel}>
+          Annuler
+        </button>
+        <button type="submit" className="rs-primary">
+          Enregistrer les droits
+        </button>
       </div>
-    </dialog>
+    </form>
   );
 }
 
@@ -380,7 +391,7 @@ function ConfirmDelete(props: {
   );
 }
 
-/** Administration, réservée à l'agence : les Clients et leurs Sites. */
+/** Administration, page Clients (réservée à l'agence) : les Clients, leurs Sites et leurs Utilisateurs. */
 export function AdministrationPage() {
   const [clients, setClients] = useState<Client[] | null>(null);
   const [features, setFeatures] = useState<Feature[]>([]);
@@ -481,6 +492,193 @@ export function AdministrationPage() {
       method: "DELETE",
     });
     await finishAction(result, `Site ${site.domain} supprimé.`);
+  }
+
+  // la modale reste ouverte après l'invitation : elle montre le lien à copier
+  async function inviteUser(client: Client, values: InvitationValues) {
+    const result = await api<{ user: User; link: string | null }>(
+      `/admin/clients/${client.id}/users`,
+      sendJson("POST", values),
+    );
+    if ("error" in result) return setCardError(result.error);
+    await reload();
+    openAction({ id: client.id, kind: "invited-user", ...result.data });
+  }
+
+  // la modale reste ouverte : elle montre le nouveau lien à copier
+  async function resendLink(client: Client, user: User) {
+    const result = await api<{ link: string }>(
+      `/admin/users/${user.id}/magic-link`,
+      { method: "POST" },
+    );
+    if ("error" in result) return setCardError(result.error);
+    openAction({ id: client.id, kind: "view-user", user, link: result.data.link });
+  }
+
+  async function removeUser(client: Client, user: User) {
+    const result = await api<void>(
+      `/admin/clients/${client.id}/users/${user.id}`,
+      { method: "DELETE" },
+    );
+    await finishAction(
+      result,
+      `${user.name ?? user.email} retiré de « ${client.name} ».`,
+    );
+  }
+
+  // un appel par Site modifié ; la première erreur s'affiche dans la modale
+  async function saveRights(user: User, changes: SiteRights[]) {
+    const results = await Promise.all(
+      changes.map((c) =>
+        api(
+          `/admin/users/${user.id}/sites/${c.site_id}/features`,
+          sendJson("PUT", { features: c.features }),
+        ),
+      ),
+    );
+    const failed = results.find((r) => "error" in r);
+    if (failed) await reload(); // d'autres Sites ont pu être enregistrés
+    await finishAction(
+      failed ?? { data: undefined },
+      `Droits de ${user.name ?? user.email} enregistrés.`,
+    );
+  }
+
+  /** La modale d'un Utilisateur : invitation, puis lien à copier et droits ; consultation et droits. */
+  function userModal(open: UserAction) {
+    const client = clients?.find((c) => c.id === open.id);
+    if (!client) return null;
+    const close = () => openAction(null);
+    // les droits viennent de la liste rechargée : la réponse de l'invitation ne les porte pas
+    const current =
+      (open.kind === "view-user" || open.kind === "invited-user") &&
+      client.users.find((u) => u.id === open.user.id);
+    const rights = current && (
+      <>
+        <h3>Droits sur les Sites</h3>
+        <RightsForm
+          key={JSON.stringify(current.rights)}
+          sites={client.sites}
+          features={features}
+          rights={current.rights}
+          onSubmit={(changes) => saveRights(current, changes)}
+          onCancel={close}
+        />
+      </>
+    );
+
+    return (
+      <Modal
+        title={
+          open.kind === "invite-user" ? (
+            <>
+              Inviter <span className="rs-muted">{client.name}</span>
+            </>
+          ) : (
+            <>
+              {open.user.name ?? open.user.email}{" "}
+              <span className="rs-muted">{open.user.email}</span>
+            </>
+          )
+        }
+        onClose={close}
+      >
+        {cardError && <p className="rs-notice rs-notice-error">{cardError}</p>}
+
+        {open.kind === "invite-user" && (
+          <InvitationForm
+            values={open.values}
+            onChange={(values) => setAction({ ...open, values })}
+            onSubmit={() => inviteUser(client, open.values)}
+            onCancel={close}
+          />
+        )}
+
+        {open.kind === "invited-user" &&
+          (open.link ? (
+            <>
+              <p className="rs-notice rs-notice-ok">
+                {client.name} : invitation faite. Transmettez ce lien de
+                connexion à {open.user.email} : il est valable 15 minutes et ne
+                sert qu'une fois. La personne peut aussi se connecter par le SSO.
+              </p>
+              <CopyLink link={open.link} />
+            </>
+          ) : (
+            <p className="rs-notice rs-notice-ok">
+              Utilisateur existant rattaché à « {client.name} » : il garde son
+              accès actuel, sans nouveau lien.
+            </p>
+          ))}
+
+        {open.kind === "view-user" && (
+          <>
+            <div className="rs-card-head">
+              <UserStatus user={open.user} />
+              <div className="rs-actions">
+                <button
+                  type="button"
+                  onClick={() => resendLink(client, open.user)}
+                >
+                  Renvoyer le lien
+                </button>
+                <button
+                  type="button"
+                  className="rs-danger"
+                  onClick={() =>
+                    openAction({ id: open.id, kind: "remove-user", user: open.user })
+                  }
+                >
+                  Retirer du Client
+                </button>
+              </div>
+            </div>
+            {open.link && (
+              <>
+                <p className="rs-notice rs-notice-ok">
+                  Nouveau lien pour {open.user.email} : valable 15 minutes, il
+                  ne sert qu'une fois.
+                </p>
+                <CopyLink link={open.link} />
+              </>
+            )}
+          </>
+        )}
+
+        {open.kind === "remove-user" && (
+          <form
+            className="rs-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              removeUser(client, open.user);
+            }}
+          >
+            <div className="rs-wide rs-notice rs-notice-error">
+              Retirer {open.user.name ?? open.user.email} de « {client.name} » :
+              <ul>
+                <li>coupe son accès aux Sites de ce Client ;</li>
+                <li>efface ses droits sur ces Sites ;</li>
+                <li>déconnecte le Plugin WP qu'il a relié à ces Sites.</li>
+              </ul>
+              Il garde son compte et ses accès aux autres Clients.
+            </div>
+            <div className="rs-actions">
+              <button
+                type="button"
+                onClick={() => openAction({ ...open, kind: "view-user" })}
+              >
+                Annuler
+              </button>
+              <button type="submit" className="rs-danger">
+                Retirer du Client
+              </button>
+            </div>
+          </form>
+        )}
+
+        {rights}
+      </Modal>
+    );
   }
 
   /** La modale d'un Site : ajout, consultation, modification ou suppression. */
@@ -610,10 +808,7 @@ export function AdministrationPage() {
 
   return (
     <main className="rs">
-      <a href="/" className="rs-back">
-        ← Accueil
-      </a>
-      <h1>Administration</h1>
+      <AdminNav />
       {notice && (
         <p
           className={`rs-notice ${notice.ok ? "rs-notice-ok" : "rs-notice-error"}`}
@@ -645,7 +840,7 @@ export function AdministrationPage() {
           {shown?.map((client) => {
             const word = confirmationWord(client.name);
             const open =
-              action?.id === client.id && !isSiteAction(action) ? action : null;
+              action?.id === client.id && !isModalAction(action) ? action : null;
             return (
               <section key={client.id} className="rs-card">
                 <div className="rs-card-head">
@@ -720,12 +915,13 @@ export function AdministrationPage() {
                     {client.address && (
                       <p className="rs-details">{client.address}</p>
                     )}
+                    <h3>Sites</h3>
                     {client.sites.length === 0 ? (
                       <p className="rs-muted">Aucun Site.</p>
                     ) : (
                       <ul className="rs-list">
                         {client.sites.map((site) => (
-                          <li key={site.id} className="rs-site-row">
+                          <li key={site.id} className="rs-row">
                             <button
                               type="button"
                               onClick={() =>
@@ -757,12 +953,54 @@ export function AdministrationPage() {
                         Nouveau site
                       </button>
                     </div>
+
+                    <h3>Utilisateurs</h3>
+                    {client.users.length === 0 ? (
+                      <p className="rs-muted">Aucun Utilisateur.</p>
+                    ) : (
+                      <ul className="rs-list">
+                        {client.users.map((user) => (
+                          <li key={user.id} className="rs-row">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAction({
+                                  id: client.id,
+                                  kind: "view-user",
+                                  user,
+                                })
+                              }
+                            >
+                              <strong>{user.name ?? user.email}</strong>
+                              <span className="rs-muted">{user.email}</span>
+                              <UserStatus user={user} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="rs-actions">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openAction({
+                            id: client.id,
+                            kind: "invite-user",
+                            values: { email: "", name: "" },
+                          })
+                        }
+                      >
+                        Inviter
+                      </button>
+                    </div>
                   </>
                 )}
               </section>
             );
           })}
-          {action && isSiteAction(action) && siteModal(action)}
+          {action &&
+            isModalAction(action) &&
+            (isUserAction(action) ? userModal(action) : siteModal(action))}
         </>
       )}
     </main>
