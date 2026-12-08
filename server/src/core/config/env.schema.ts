@@ -1,7 +1,9 @@
 import { z } from "zod";
 
-// une URL facultative : "" (valeur vide de .env.example) vaut absence
-const optionalUrl = z.preprocess((v) => (v === "" ? undefined : v), z.url().optional());
+// "" (valeur vide de .env.example) vaut absence
+const emptyAsAbsent = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" ? undefined : v), schema);
+const optionalUrl = emptyAsAbsent(z.url().optional());
+const optionalText = emptyAsAbsent(z.string().optional());
 
 const envSchema = z
   .object({
@@ -36,6 +38,14 @@ const envSchema = z
     OIDC_CLIENT_ID: z.string().optional(),
     OIDC_CLIENT_SECRET: z.string().optional(),
     OIDC_RESOURCE: optionalUrl, // la valeur affichée par auth, slash final compris
+
+    // --- E-mails : SMTP de la messagerie du Manager Digital (Infomaniak) ---
+    SMTP_HOST: optionalText, // sans lui, hors production, les e-mails sont écrits dans les logs
+    SMTP_PORT: emptyAsAbsent(z.coerce.number().default(465)), // 465 : TLS direct ; sinon STARTTLS
+    SMTP_USER: optionalText,
+    SMTP_PASSWORD: optionalText,
+    MAIL_FROM: optionalText, // "Manager Digital <manager-digital@eness.fr>" : Infomaniak veut la boîte authentifiée
+    MAIL_REPLY_TO: optionalText,
   })
   .superRefine((env, ctx) => {
     if (env.SSO_ENABLED && !(env.OIDC_ISSUER && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET && env.OIDC_RESOURCE)) {
@@ -46,6 +56,13 @@ const envSchema = z
     }
     if (env.NODE_ENV === "production" && !env.CLIENT_PUBLIC_URL) {
       ctx.addIssue({ code: "custom", message: "CLIENT_PUBLIC_URL est requis en production" });
+    }
+    if (env.NODE_ENV === "production" && !env.SMTP_HOST) {
+      ctx.addIssue({ code: "custom", message: "SMTP_HOST est requis en production : les liens magiques partent par e-mail" });
+    }
+    const smtpMissing = (["SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM"] as const).filter((key) => !env[key]);
+    if (env.SMTP_HOST && smtpMissing.length > 0) {
+      ctx.addIssue({ code: "custom", message: `${smtpMissing.join(", ")} requis quand SMTP_HOST est renseigné` });
     }
     if (env.META_ENABLED && !(env.META_APP_ID && env.META_APP_SECRET)) {
       ctx.addIssue({

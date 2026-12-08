@@ -135,8 +135,33 @@ export function InvitationForm(props: {
   );
 }
 
-/** Un lien de connexion à transmettre soi-même, tant que les e-mails ne partent pas. */
-export function CopyLink({ link }: { link: string }) {
+/** Un lien magique produit par l'Administration (invitation, renvoi), et son e-mail est-il parti ? */
+export interface SentLink {
+  link: string;
+  email_sent: boolean;
+}
+
+/**
+ * Après une invitation ou un renvoi : l'e-mail est parti, et le lien reste à copier en dépannage ;
+ * ou l'envoi a échoué, et le lien est à transmettre soi-même.
+ */
+export function SentLinkNotice({ intro, email, sent }: { intro: string; email: string; sent: SentLink }) {
+  return (
+    <>
+      <p className={`rs-notice ${sent.email_sent ? "rs-notice-ok" : "rs-notice-error"}`}>
+        {intro}{" "}
+        {sent.email_sent
+          ? `Un e-mail a été envoyé à ${email} ; ce lien sert en dépannage.`
+          : `L'e-mail n'est pas parti : transmettez ce lien à ${email} vous-même.`}{" "}
+        Il est valable 7 jours et ne sert qu'une fois.
+      </p>
+      <CopyLink link={sent.link} />
+    </>
+  );
+}
+
+/** Un lien de connexion à copier. */
+function CopyLink({ link }: { link: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="rs-copy">

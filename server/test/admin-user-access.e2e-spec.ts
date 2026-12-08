@@ -80,7 +80,7 @@ describe("Administration : renvoyer le lien, retirer du Client (HTTP)", () => {
     it("produit un lien magique qui connecte l'Utilisateur client, transmis au point d'envoi", async () => {
       const res = await (await asAlice()).post(`/admin/users/${marie}/magic-link`).expect(200);
 
-      expect(magicLinks(app).sent.at(-1)).toEqual({ email: "marie@martin.fr", link: res.body.link });
+      expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "marie@martin.fr", link: res.body.link });
       const browser = request.agent(app.getHttpServer());
       await browser.post("/auth/magic-link/verify").send({ token: tokenFromLink(res.body.link) }).expect(200);
       const me = await browser.get("/me").expect(200);
@@ -90,7 +90,7 @@ describe("Administration : renvoyer le lien, retirer du Client (HTTP)", () => {
     it("sert aussi pour un Utilisateur agence", async () => {
       const bob = await db.user.create({ data: { email: "bob@agence.fr", type: "AGENCY" } });
       const res = await (await asAlice()).post(`/admin/users/${bob.id}/magic-link`).expect(200);
-      expect(magicLinks(app).sent.at(-1)).toEqual({ email: "bob@agence.fr", link: res.body.link });
+      expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "bob@agence.fr", link: res.body.link });
     });
 
     it("renvoie un 404 si l'Utilisateur n'existe pas", async () => {
@@ -131,7 +131,7 @@ describe("Administration : renvoyer le lien, retirer du Client (HTTP)", () => {
       const body = await reinvite(200);
 
       expect(body.user).toMatchObject({ id: marie, email: "marie@martin.fr" });
-      expect(magicLinks(app).sent.at(-1)).toEqual({ email: "marie@martin.fr", link: body.link });
+      expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "marie@martin.fr", link: body.link });
       const browser = request.agent(app.getHttpServer());
       await browser.post("/auth/magic-link/verify").send({ token: tokenFromLink(body.link) }).expect(200);
       expect(await clientsOfMarie()).toEqual(["Boulangerie Martin"]);

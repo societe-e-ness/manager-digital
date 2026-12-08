@@ -6,9 +6,10 @@ import { UsersService } from "./users.service";
 /**
  * Administration des Utilisateurs, réservée aux Utilisateurs agence (403 `agency-only` sinon) :
  *   POST /admin/clients/:id/users { email, name }
- *        → 201 { user, link } : Utilisateur client créé et rattaché, lien de première connexion ;
- *          200 { user, link } : Utilisateur client existant rattaché ; `link` vaut null, sauf s'il
- *          n'avait plus aucun Client ;
+ *        → 201 { user, link, email_sent } : Utilisateur client créé et rattaché, lien de première connexion
+ *          envoyé par e-mail (`email_sent` faux si l'envoi a échoué ; le lien reste à copier en dépannage) ;
+ *          200 { user, link, email_sent } : Utilisateur client existant rattaché ; `link` vaut null et
+ *          `email_sent` faux, sauf s'il n'avait plus aucun Client (e-mail d'invitation) ;
  *          409 `user-already-in-client` / `user-is-agency`, 400 `user-invalid-request`, 404 `client-not-found`
  *   PUT  /admin/users/:id/sites/:siteId/features { features: ["social.publish", …] }
  *        → 200 { site_id, features } : les surcharges ADD de l'Utilisateur sur ce Site, remplacées ;
@@ -18,11 +19,13 @@ import { UsersService } from "./users.service";
  *        → 204 : rattachement retiré, avec ses droits et ses connexions du Plugin WP sur les Sites de ce Client ;
  *          404 `client-not-found` / `user-not-found` / `user-not-in-client`
  *   POST /admin/users/:id/magic-link
- *        → 200 { link } : un lien magique de connexion (Utilisateur client ou agence) ; 404 `user-not-found`
+ *        → 200 { link, email_sent } : un lien magique de connexion (Utilisateur client ou agence), envoyé par
+ *          e-mail ; 404 `user-not-found`
  *   GET  /admin/agency-users
  *        → 200 [{ id, email, name, sso_linked, has_logged_in }] : l'équipe agence, triée par nom
  *   POST /admin/agency-users { email, name }
- *        → 201 { user, link } : Utilisateur agence créé avec toutes les Fonctionnalités, lien de première connexion ;
+ *        → 201 { user, link, email_sent } : Utilisateur agence créé avec toutes les Fonctionnalités, lien de
+ *          première connexion envoyé par e-mail ;
  *          409 `user-email-taken`, 400 `user-invalid-request`
  */
 @Controller("admin")
@@ -36,9 +39,9 @@ export class UsersController {
     @Body() body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { created, user, link } = await this.users.inviteToClient(id, this.users.parseInvitation(body));
+    const { created, ...invitation } = await this.users.inviteToClient(id, this.users.parseInvitation(body));
     res.status(created ? HttpStatus.CREATED : HttpStatus.OK);
-    return { user, link };
+    return invitation;
   }
 
   @Put("users/:id/sites/:siteId/features")

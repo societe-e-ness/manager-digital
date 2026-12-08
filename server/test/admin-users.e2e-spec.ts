@@ -43,7 +43,7 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
       sso_linked: false,
       has_logged_in: false,
     });
-    expect(magicLinks(app).sent.at(-1)).toEqual({ email: "marie@martin.fr", link: body.link });
+    expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "marie@martin.fr", link: body.link });
 
     const marie = request.agent(app.getHttpServer());
     await marie.post("/auth/magic-link/verify").send({ token: tokenFromLink(body.link) }).expect(200);
@@ -62,6 +62,7 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
     expect(body).toEqual({
       user: { id: paul.id, email: "paul@durand.fr", name: "Paul Durand", sso_linked: false, has_logged_in: false },
       link: null,
+      email_sent: false,
     });
     // seul le lien de connexion d'Alice est parti
     expect(magicLinks(app).sent.slice(sentBefore).map((m) => m.email)).toEqual(["alice@agence.fr"]);

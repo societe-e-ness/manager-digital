@@ -51,7 +51,7 @@ describe("Administration : équipe agence (HTTP)", () => {
       sso_linked: false,
       has_logged_in: false,
     });
-    expect(magicLinks(app).sent.at(-1)).toEqual({ email: "bob@agence.fr", link: body.link });
+    expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "bob@agence.fr", link: body.link });
 
     const bob = request.agent(app.getHttpServer());
     await bob.post("/auth/magic-link/verify").send({ token: tokenFromLink(body.link) }).expect(200);

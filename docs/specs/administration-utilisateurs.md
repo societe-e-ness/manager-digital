@@ -19,7 +19,7 @@ L'Administration se divise en deux pages, **Clients** et **Agence**.
 - Dans la carte de chaque Client, une liste de ses Utilisateurs. L'agence y invite une personne par son e-mail et son nom, coche ses droits sur chacun des Sites du Client, lui renvoie un lien de connexion, ou la retire du Client.
 - Sur la page Agence, la liste des Utilisateurs agence. On y invite un collègue, qui reçoit d'un coup toutes les Fonctionnalités, et on lui renvoie un lien.
 
-L'invitation crée l'Utilisateur et produit un lien magique de première connexion. Tant que le module d'envoi d'e-mails n'existe pas, l'Administration affiche ce lien avec un bouton « Copier », et l'agence le transmet elle-même. La personne peut aussi se connecter directement par le SSO, si son compte auth.eness porte le même e-mail (ADR 0003).
+L'invitation crée l'Utilisateur et produit un lien magique de première connexion. Depuis le module mail (ticket 10), ce lien part par e-mail ; l'Administration l'affiche aussi avec un bouton « Copier », en dépannage, ou pour le transmettre soi-même si l'e-mail n'est pas parti. La personne peut aussi se connecter directement par le SSO, si son compte auth.eness porte le même e-mail (ADR 0003).
 
 ## User Stories
 
@@ -70,7 +70,7 @@ L'invitation crée l'Utilisateur et produit un lien magique de première connexi
 
 - **Comptes** (existant, dans le socle) : la gestion des Utilisateurs s'y ajoute, à côté des Clients et des Sites. Le README le décrit comme « qui existe : User, Client, Site ». Un service des Utilisateurs, ou l'extension du service actuel, au choix de l'implémentation.
 - **Authentification** (existant, dans le socle) : elle expose la production d'un lien magique pour un Utilisateur donné, qui crée le jeton, le transmet au point d'envoi existant et renvoie le lien. La demande publique de lien magique (secours) reste inchangée.
-- **Point d'envoi du lien magique** (existant) : inchangé. Il écrit le lien dans les logs en développement et n'envoie rien en production. Le module mail le remplacera dans un ticket séparé.
+- **Point d'envoi du lien magique** (existant) : depuis le ticket 10, il envoie un e-mail d'invitation ou de lien de connexion par le module mail (`core/mail/`, SMTP d'Infomaniak) ; sans SMTP, hors production, l'e-mail est écrit dans les logs. Le lien d'une invitation ou d'un renvoi vaut 7 jours, celui du secours 15 minutes. Un envoi en échec ne fait pas échouer l'appel.
 - **Droits** (existant) : inchangé. Il applique déjà le rattachement au Client, le plafond des Fonctionnalités du Site et les surcharges, que l'Administration ne fait qu'alimenter.
 
 ### Changements de schéma
@@ -87,6 +87,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 - **Retirer d'un Client** (`DELETE /admin/clients/:id/users/:userId`) : 204. Retire le rattachement et les surcharges de l'Utilisateur sur les Sites de ce Client, et révoque ses connexions du Plugin WP sur ces Sites.
 - **Droits sur un Site** (`PUT /admin/users/:id/sites/:siteId/features`, avec la liste des slugs) : 200 avec l'identifiant du Site et la liste à jour. La liste remplace les surcharges ADD de l'Utilisateur sur ce Site ; les surcharges REMOVE ne sont pas touchées.
 - **Renvoyer un lien** (`POST /admin/users/:id/magic-link`) : 200 avec le lien, pour un Utilisateur client ou agence.
+- **`email_sent`** (ticket 10) : les invitations et le renvoi le renvoient à côté du lien ; vrai si l'e-mail est parti, faux s'il a échoué ou s'il n'y avait pas de lien.
 - **Lister l'équipe agence** (`GET /admin/agency-users`) : identifiant, e-mail, nom, `sso_linked`, `has_logged_in`.
 - **Inviter dans l'équipe agence** (`POST /admin/agency-users`, avec e-mail et nom) : 201 avec l'Utilisateur et le lien.
 - **Erreurs typées** :
@@ -112,7 +113,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
   - Utilisateur déjà rattaché à ce Client : `user-already-in-client` ;
   - Utilisateur agence : `user-is-agency`.
 - **Invitation dans l'équipe agence** : l'Utilisateur agence est créé avec une surcharge ADD de chaque Fonctionnalité pour tous les Sites, `admin.*` compris, comme l'Utilisateur agence du seed. Un e-mail déjà pris, par qui que ce soit, renvoie `user-email-taken`.
-- **Lien** : un lien magique ordinaire, de 15 minutes, à usage unique, qui mène à l'accueil. Le lien renvoyé depuis l'Administration est identique.
+- **Lien** : un lien magique à usage unique, qui mène à l'accueil. Le lien renvoyé depuis l'Administration est identique. Depuis le ticket 10, il vaut 7 jours (15 minutes avant).
 - **Droits** : seules les surcharges ADD propres à un Site sont exposées. Les droits « pour tous les Sites », les surcharges REMOVE et les Packs ne sont ni affichés ni modifiés. Une Fonctionnalité fermée plus tard sur le Site garde sa surcharge, conformément à la règle du plafond.
 - **Droits d'un Utilisateur agence** : non modifiables depuis l'Administration (`user-is-agency`).
 - **État affiché** : `sso_linked` vaut vrai dès que l'Utilisateur a un identifiant SSO ; `has_logged_in` vaut vrai dès qu'il a ouvert une session, par lien magique ou par SSO (les sessions ne sont pas purgées).
@@ -148,7 +149,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 
 ## Out of Scope
 
-- L'envoi réel des e-mails : ticket « Module mail », à part.
+- L'envoi réel des e-mails : ticket « Module mail », à part (fait depuis : ticket 10).
 - La désactivation d'un Utilisateur, en particulier d'un membre de l'agence qui part : ticket « Désactiver un Utilisateur », à part. Supprimer un Utilisateur échoue s'il a connecté une Intégration.
 - La suppression définitive d'un Utilisateur et la modification de son e-mail.
 - Les Packs, les droits « pour tous les Sites » d'un Utilisateur client et les surcharges REMOVE.
@@ -166,5 +167,5 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
   
   Deux tickets en attente gardent la trace du module mail et de la désactivation.
 - **Vocabulaire** : le glossaire porte désormais Invitation, et la définition d'Administration couvre les Utilisateurs.
-- **V1 pragmatique**, versions figées (NestJS 11, Prisma 7), aucune dépendance ajoutée.
-- **Déploiement** : aucune migration. Tant que le module mail n'existe pas, les liens se transmettent à la main.
+- **V1 pragmatique**, versions figées (NestJS 11, Prisma 7), aucune dépendance ajoutée par cette tranche (le module mail du ticket 10 ajoute `nodemailer`, épinglé).
+- **Déploiement** : aucune migration. Le module mail (ticket 10) exige la configuration SMTP en production (voir `server/.env.example`).

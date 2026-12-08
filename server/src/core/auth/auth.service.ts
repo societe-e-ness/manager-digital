@@ -4,10 +4,9 @@ import type { LoginMethod, Session, User, UserType } from "../../generated/prism
 import { newToken, sha256 } from "../common/crypto/tokens";
 import { DatabaseService } from "../database/database.service";
 import { ProblemException } from "../common/problems/problem.exception";
-import { MagicLinkSender } from "./magic-link.sender";
+import { MAGIC_LINK_VALIDITY, MagicLinkSender, type MagicLinkPurpose } from "./magic-link.sender";
 import { safeReturnTo, SsoService, type SsoIdentity } from "./sso.service";
 
-const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 // la session glisse à chaque visite, mais on ne réécrit son expiration qu'au plus une fois par heure
 const SESSION_EXTEND_EVERY_MS = 60 * 60 * 1000;
@@ -45,24 +44,31 @@ export class AuthService {
    */
   async requestMagicLink(email: string, returnTo?: unknown) {
     const user = await this.findUserByEmail(email);
-    if (user) await this.issueMagicLink(user, returnTo);
+    if (user) await this.issueMagicLink(user, "login", returnTo);
   }
 
   /**
-   * Crée un lien magique pour cet Utilisateur, le confie au point d'envoi et le renvoie.
-   * Sert aussi à l'Administration (invitation, renvoi du lien), qui affiche le lien à copier.
+   * Crée un lien magique pour cet Utilisateur, valable selon son usage, et l'envoie par e-mail.
+   * Sert aussi à l'Administration (invitation, renvoi du lien), qui affiche le lien à copier en
+   * dépannage. Un envoi en échec ne fait pas échouer l'appel : `emailSent` vaut alors false.
    */
-  async issueMagicLink(user: { id: number; email: string }, returnTo?: unknown) {
+  async issueMagicLink(user: { id: number; email: string; name: string | null }, purpose: MagicLinkPurpose, returnTo?: unknown) {
     const token = newToken();
-    await this.db.loginToken.create({
-      data: { user_id: user.id, hash: sha256(token), expires_at: new Date(Date.now() + MAGIC_LINK_TTL_MS) },
-    });
+    const expiresAt = new Date(Date.now() + MAGIC_LINK_VALIDITY[purpose].ms);
+    await this.db.loginToken.create({ data: { user_id: user.id, hash: sha256(token), expires_at: expiresAt } });
 
-    const link = new URL("/connexion", this.config.getOrThrow<string>("CLIENT_PUBLIC_URL"));
-    link.searchParams.set("token", token);
-    if (returnTo !== undefined) link.searchParams.set("returnTo", safeReturnTo(returnTo));
-    await this.sender.send(user.email, link.toString());
-    return link.toString();
+    const url = new URL("/connexion", this.config.getOrThrow<string>("CLIENT_PUBLIC_URL"));
+    url.searchParams.set("token", token);
+    if (returnTo !== undefined) url.searchParams.set("returnTo", safeReturnTo(returnTo));
+    const link = url.toString();
+    try {
+      await this.sender.send({ email: user.email, name: user.name, link, purpose, expiresAt });
+      return { link, emailSent: true };
+    } catch (e) {
+      // jamais le lien dans les logs : il donne accès au compte
+      this.logger.error(`Lien magique non envoyé à ${user.email} : ${e instanceof Error ? e.message : String(e)}`);
+      return { link, emailSent: false };
+    }
   }
 
   /** Consomme le lien (usage unique) et ouvre une session. */
