@@ -69,6 +69,10 @@
 .rs-form .rs-wide { grid-column: 1 / -1; }
 .rs-form textarea { min-height: 3.5rem; resize: vertical; }
 .rs-form .rs-actions { grid-column: 1 / -1; }
+/* Passage d'une page de l'Administration à l'autre (Clients, Agence) */
+.rs-tabs { display: flex; gap: 1.25rem; margin: 0 0 1.25rem; border-bottom: 1px solid #e5e7eb; }
+.rs-tabs a { padding: 0.4rem 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: #6b7280; text-decoration: none; }
+.rs-tabs a.active { border-color: #2563eb; color: #1f2937; font-weight: 600; }
 .rs-filter { width: 100%; margin-bottom: 1.25rem; box-sizing: border-box; }
 .rs-details { margin: 0 0 0.75rem; color: #4b5563; font-size: 0.9rem; white-space: pre-line; }
 

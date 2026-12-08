@@ -13,15 +13,18 @@ Décisions (2026-12-07) :
 - **Niveau** : tous les Utilisateurs agence sont au même niveau ; n'importe lequel peut inviter un collègue.
 - **Front** : la liste (nom, e-mail, « SSO relié », « Jamais connecté » ou « S'est déjà connecté »), un bouton « Inviter » qui ouvre la modale d'invitation, et « Renvoyer le lien » par ligne, avec le lien à copier.
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Back**
-- [ ] `GET /admin/agency-users` liste l'équipe agence
-- [ ] Un Utilisateur agence invité se connecte avec le lien, accède à l'Administration et a toutes les Fonctionnalités sur un Site (route du Plugin WP)
-- [ ] Un e-mail déjà pris renvoie 409 `user-email-taken`, et un e-mail invalide 400
-- [ ] Un Utilisateur client reçoit 403 `agency-only`
+- [x] `GET /admin/agency-users` liste l'équipe agence
+- [x] Un Utilisateur agence invité se connecte avec le lien, accède à l'Administration et a toutes les Fonctionnalités sur un Site (route du Plugin WP)
+- [x] Un e-mail déjà pris renvoie 409 `user-email-taken`, et un e-mail invalide 400
+- [x] Un Utilisateur client reçoit 403 `agency-only`
 
 **Front**
-- [ ] `/administration` redirige vers `/administration/clients`, et l'on passe d'une page à l'autre
-- [ ] La page Agence liste l'équipe, permet d'inviter et de renvoyer un lien à copier
+- [x] `/administration` redirige vers `/administration/clients`, et l'on passe d'une page à l'autre
+- [x] La page Agence liste l'équipe, permet d'inviter et de renvoyer un lien à copier
 - [ ] La page est recettée à la main
+
+> **Front (à confirmer)** : « Renvoyer le lien » est dans la modale de l'Utilisateur agence, ouverte d'un clic sur sa ligne, comme sur la page Clients, plutôt qu'un bouton par ligne. Les deux pages partagent l'en-tête (onglets Clients et Agence), les appels à l'API, la modale et le formulaire d'invitation (`client/src/pages/administration.tsx`).
+> **Toutes les Fonctionnalités** : celles qui existent au moment de l'invitation. Une Fonctionnalité ajoutée plus tard n'est pas donnée aux Utilisateurs agence invités : il faudra l'ajouter en base (relancer le seed ne la donne qu'à l'Utilisateur agence du seed).

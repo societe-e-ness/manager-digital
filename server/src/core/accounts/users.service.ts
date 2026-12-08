@@ -186,6 +186,50 @@ export class UsersService {
     });
   }
 
+  // --- Équipe agence -------------------------------------------------------
+
+  /** Les Utilisateurs agence, triés par nom. */
+  async listAgencyUsers() {
+    const users = await this.db.user.findMany({
+      where: { type: "AGENCY" },
+      select: USER_VIEW,
+      orderBy: { name: "asc" },
+    });
+    return users.map(toUserView);
+  }
+
+  /**
+   * Invite un collègue dans l'équipe agence : l'Utilisateur agence est créé avec une surcharge ADD de
+   * chaque Fonctionnalité pour tous les Sites, `admin.*` compris (comme celui du seed), et un lien de
+   * première connexion. Un e-mail déjà pris, par qui que ce soit : 409 `user-email-taken`.
+   */
+  async inviteAgencyUser(input: InvitationInput) {
+    const existing = await this.db.user.findFirst({
+      where: { email: { equals: input.email, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (existing) throw userEmailTaken(input.email);
+
+    const features = await this.db.feature.findMany({ select: { id: true } });
+    let created: UserRow;
+    try {
+      created = await this.db.user.create({
+        data: {
+          email: input.email,
+          name: input.name,
+          type: "AGENCY",
+          features: { create: features.map((f) => ({ feature_id: f.id, site_id: null, effect: "ADD" as const })) },
+        },
+        select: USER_VIEW,
+      });
+    } catch (e) {
+      if (isPrismaError(e, "P2002")) throw userEmailTaken(input.email); // invité en parallèle entre-temps
+      throw e;
+    }
+    const link = await this.auth.issueMagicLink(created);
+    return { user: toUserView(created), link };
+  }
+
   /** Un lien magique de connexion pour un Utilisateur, client ou agence : renvoyé depuis l'Administration. */
   async sendMagicLink(userId: number) {
     const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true } });
@@ -218,6 +262,10 @@ function userNotFound(id: number) {
 
 function userNotInClient(detail: string) {
   return new ProblemException(HttpStatus.NOT_FOUND, "user-not-in-client", "Utilisateur non rattaché", detail);
+}
+
+function userEmailTaken(email: string) {
+  return new ProblemException(HttpStatus.CONFLICT, "user-email-taken", "E-mail déjà pris", `${email} est déjà l'e-mail d'un Utilisateur`);
 }
 
 function userIsAgency(detail: string) {

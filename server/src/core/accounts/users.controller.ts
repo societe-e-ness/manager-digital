@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
 import { AgencyGuard } from "../authorization/agency.guard";
 import { UsersService } from "./users.service";
@@ -19,6 +19,11 @@ import { UsersService } from "./users.service";
  *          404 `client-not-found` / `user-not-found` / `user-not-in-client`
  *   POST /admin/users/:id/magic-link
  *        → 200 { link } : un lien magique de connexion (Utilisateur client ou agence) ; 404 `user-not-found`
+ *   GET  /admin/agency-users
+ *        → 200 [{ id, email, name, sso_linked, has_logged_in }] : l'équipe agence, triée par nom
+ *   POST /admin/agency-users { email, name }
+ *        → 201 { user, link } : Utilisateur agence créé avec toutes les Fonctionnalités, lien de première connexion ;
+ *          409 `user-email-taken`, 400 `user-invalid-request`
  */
 @Controller("admin")
 @UseGuards(AgencyGuard)
@@ -55,5 +60,15 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   sendMagicLink(@Param("id", ParseIntPipe) id: number) {
     return this.users.sendMagicLink(id);
+  }
+
+  @Get("agency-users")
+  listAgencyUsers() {
+    return this.users.listAgencyUsers();
+  }
+
+  @Post("agency-users")
+  inviteAgencyUser(@Body() body: unknown) {
+    return this.users.inviteAgencyUser(this.users.parseInvitation(body));
   }
 }

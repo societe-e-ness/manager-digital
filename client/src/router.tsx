@@ -1,5 +1,6 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { AdministrationPage } from './pages/AdministrationPage.tsx'
+import { AgencePage } from './pages/AgencePage.tsx'
 import { AutoriserPage } from './pages/AutoriserPage.tsx'
 import { ConnexionPage } from './pages/ConnexionPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
@@ -23,9 +24,17 @@ export const router = createBrowserRouter([
     path: '/reseaux-sociaux',
     element: <ReseauxSociauxPage />,
   },
+  // l'Administration, réservée à l'agence (l'API refuse les autres en 403) : deux pages, Clients et Agence
   {
-    // réservée à l'agence (l'API refuse les autres en 403)
     path: '/administration',
+    element: <Navigate to="/administration/clients" replace />,
+  },
+  {
+    path: '/administration/clients',
     element: <AdministrationPage />,
+  },
+  {
+    path: '/administration/agence',
+    element: <AgencePage />,
   },
 ])

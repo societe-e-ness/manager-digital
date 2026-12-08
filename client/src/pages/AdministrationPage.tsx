@@ -1,12 +1,16 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { API } from "../api.ts";
+  AdminNav,
+  api,
+  CopyLink,
+  InvitationForm,
+  Modal,
+  sendJson,
+  UserStatus,
+  type InvitationValues,
+  type Result,
+  type UserSummary,
+} from "./administration.tsx";
 
 type Feature = { slug: string; name: string };
 type Site = {
@@ -27,17 +31,11 @@ type Client = {
   sites: Site[];
   users: User[];
 };
-type User = {
-  id: number;
-  email: string;
-  name: string | null;
-  sso_linked: boolean;
-  has_logged_in: boolean;
+type User = UserSummary & {
   /** Une entrée par Site du Client : les Fonctionnalités cochées pour cet Utilisateur. */
   rights: SiteRights[];
 };
 type SiteRights = { site_id: number; features: string[] };
-type InvitationValues = { email: string; name: string };
 
 const EMPTY_FORM = {
   name: "",
@@ -89,25 +87,6 @@ const confirmationWord = (name: string) =>
 /** Le mot à taper pour supprimer un Site : dev2.eness-dev.com → dev2-eness-dev-com. */
 const siteConfirmationWord = (domain: string) => domain.replace(/\./g, "-");
 
-// les erreurs de l'API, d'après leur `type` stable ; à défaut, le `detail` renvoyé par l'API
-// (`client-has-sites` et `site-domain-taken` passent par leur `detail`, qui donne le nombre de Sites
-// ou le Client qui possède déjà le domaine)
-const MESSAGES: Record<string, string> = {
-  "agency-only": "L'Administration est réservée à l'agence.",
-  "client-name-taken": "Un Client porte déjà ce nom.",
-  "client-siret-taken": "Ce SIRET appartient déjà à un autre Client.",
-  "client-not-found": "Ce Client n'existe plus : rechargez la page.",
-  "site-not-found": "Ce Site n'existe plus : rechargez la page.",
-  "user-already-in-client": "Cette personne est déjà rattachée à ce Client.",
-  "user-is-agency":
-    "C'est un Utilisateur agence : il voit déjà tous les Clients.",
-  "user-not-found": "Cet Utilisateur n'existe plus : rechargez la page.",
-  "user-not-in-client":
-    "Cet Utilisateur n'est plus rattaché à ce Client : rechargez la page.",
-};
-
-type Result<T> = { data: T } | { error: string };
-
 /** L'action ouverte sur un Client (`id`) : dans sa carte, son formulaire ou la confirmation de suppression… */
 type ClientAction =
   | { id: number; kind: "edit"; values: ClientFormValues }
@@ -134,42 +113,6 @@ const isModalAction = (a: Action): a is ModalAction =>
   a.kind.endsWith("-site") || a.kind.endsWith("-user");
 const isUserAction = (a: ModalAction): a is UserAction =>
   a.kind.endsWith("-user");
-
-/** Appel à l'API avec le cookie de session ; sans session, retour à la connexion puis ici. */
-async function api<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<Result<T>> {
-  try {
-    const res = await fetch(`${API}${path}`, {
-      credentials: "include",
-      ...init,
-    });
-    if (res.status === 401) {
-      window.location.replace(
-        `/connexion?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`,
-      );
-      return { error: "" };
-    }
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      return {
-        error: MESSAGES[body?.type] ?? body?.detail ?? `Erreur ${res.status}`,
-      };
-    }
-    return { data: res.status === 204 ? (undefined as T) : await res.json() };
-  } catch {
-    return {
-      error: "Manager Digital injoignable : réessayez dans un instant.",
-    };
-  }
-}
-
-const sendJson = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 /** Le formulaire d'un Client, en création comme en modification. */
 function ClientForm(props: {
@@ -317,72 +260,6 @@ function SiteForm(props: {
   );
 }
 
-/** L'invitation d'une personne : son e-mail, celui de son compte auth.eness pour que le SSO la reconnaisse (ADR 0003), et son nom. */
-function InvitationForm(props: {
-  values: InvitationValues;
-  onChange: (values: InvitationValues) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}) {
-  const { values, onChange } = props;
-  return (
-    <form
-      className="rs-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        props.onSubmit();
-      }}
-    >
-      <label>
-        E-mail *
-        <input
-          type="email"
-          required
-          autoFocus
-          value={values.email}
-          onChange={(e) => onChange({ ...values, email: e.target.value })}
-        />
-        <span className="rs-hint">L'e-mail de son compte auth.eness</span>
-      </label>
-      <label>
-        Nom *
-        <input
-          type="text"
-          required
-          value={values.name}
-          onChange={(e) => onChange({ ...values, name: e.target.value })}
-        />
-      </label>
-      <div className="rs-actions">
-        <button type="button" onClick={props.onCancel}>
-          Annuler
-        </button>
-        <button type="submit" className="rs-primary">
-          Inviter
-        </button>
-      </div>
-    </form>
-  );
-}
-
-/** Un lien de connexion à transmettre soi-même, tant que les e-mails ne partent pas. */
-function CopyLink({ link }: { link: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="rs-copy">
-      <input type="text" readOnly value={link} onFocus={(e) => e.target.select()} />
-      <button
-        type="button"
-        onClick={() =>
-          navigator.clipboard.writeText(link).then(() => setCopied(true))
-        }
-      >
-        {copied ? "Copié" : "Copier"}
-      </button>
-    </div>
-  );
-}
-
 /**
  * Les droits d'un Utilisateur client, Site par Site : on ne coche que les Fonctionnalités ouvertes sur
  * le Site. Une Fonctionnalité fermée depuis, mais encore accordée, reste cochée avec la mention : sa
@@ -468,66 +345,6 @@ function RightsForm(props: {
   );
 }
 
-/** L'état d'un Utilisateur : s'est-il déjà connecté, son SSO est-il relié ? */
-function UserStatus({ user }: { user: User }) {
-  return (
-    <span>
-      {user.has_logged_in ? (
-        <span className="rs-tag">S'est déjà connecté</span>
-      ) : (
-        <span className="rs-tag rs-tag-warn">Jamais connecté</span>
-      )}
-      {user.sso_linked && <span className="rs-tag rs-tag-ok">SSO relié</span>}
-    </span>
-  );
-}
-
-/**
- * Une modale native (`<dialog>` ouvert par `showModal()`) : fond assombri, focus gardé dedans,
- * fermeture par Échap, par « Fermer » ou par un clic sur le fond. Toutes passent par l'événement
- * `close`, qui rend le focus à l'élément d'origine.
- */
-function Modal(props: {
-  title: ReactNode;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  // le clic ne ferme que s'il a commencé sur le fond : une sélection de texte qui déborde du cadre ne ferme pas
-  const pressedOnBackdrop = useRef(false);
-
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal(); // le mode strict monte deux fois
-  }, []);
-
-  return (
-    <dialog
-      ref={ref}
-      className="rs-modal"
-      aria-labelledby={titleId}
-      onClose={props.onClose}
-      onMouseDown={(e) => {
-        pressedOnBackdrop.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (pressedOnBackdrop.current && e.target === e.currentTarget)
-          ref.current?.close();
-      }}
-    >
-      <div className="rs-modal-body">
-        <div className="rs-card-head">
-          <h2 id={titleId}>{props.title}</h2>
-          <button type="button" onClick={() => ref.current?.close()}>
-            Fermer
-          </button>
-        </div>
-        {props.children}
-      </div>
-    </dialog>
-  );
-}
-
 /**
  * Une confirmation de suppression : l'avertissement, puis le mot à taper.
  * Le mot n'est vérifié qu'ici : l'API ne le reçoit pas.
@@ -574,7 +391,7 @@ function ConfirmDelete(props: {
   );
 }
 
-/** Administration, réservée à l'agence : les Clients et leurs Sites. */
+/** Administration, page Clients (réservée à l'agence) : les Clients, leurs Sites et leurs Utilisateurs. */
 export function AdministrationPage() {
   const [clients, setClients] = useState<Client[] | null>(null);
   const [features, setFeatures] = useState<Feature[]>([]);
@@ -991,10 +808,7 @@ export function AdministrationPage() {
 
   return (
     <main className="rs">
-      <a href="/" className="rs-back">
-        ← Accueil
-      </a>
-      <h1>Administration</h1>
+      <AdminNav />
       {notice && (
         <p
           className={`rs-notice ${notice.ok ? "rs-notice-ok" : "rs-notice-error"}`}
