@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AdminNav,
   api,
+  DisableButtons,
   InvitationForm,
   Modal,
   SentLinkNotice,
@@ -106,9 +107,19 @@ export function AgencePage() {
             <div className="rs-card-head">
               <UserStatus user={open.user} />
               <div className="rs-actions">
-                <button type="button" onClick={() => resendLink(open.user)}>
-                  Renvoyer le lien
-                </button>
+                {!open.user.disabled_at && (
+                  <button type="button" onClick={() => resendLink(open.user)}>
+                    Renvoyer le lien
+                  </button>
+                )}
+                <DisableButtons
+                  user={open.user}
+                  onDone={async (user) => {
+                    await reload();
+                    openAction({ kind: "view", user });
+                  }}
+                  onError={setModalError}
+                />
               </div>
             </div>
             {open.sent && <SentLinkNotice intro="Nouveau lien de connexion." email={open.user.email} sent={open.sent} />}

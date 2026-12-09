@@ -42,6 +42,7 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
       name: "Marie Martin",
       sso_linked: false,
       has_logged_in: false,
+      disabled_at: null,
     });
     expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "marie@martin.fr", link: body.link });
 
@@ -60,7 +61,7 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
     const body = await invite(martin, { email: "Paul@Durand.fr", name: "Paul D." }, 200);
 
     expect(body).toEqual({
-      user: { id: paul.id, email: "paul@durand.fr", name: "Paul Durand", sso_linked: false, has_logged_in: false },
+      user: { id: paul.id, email: "paul@durand.fr", name: "Paul Durand", sso_linked: false, has_logged_in: false, disabled_at: null },
       link: null,
       email_sent: false,
     });
@@ -130,8 +131,8 @@ describe("Administration : Utilisateurs client (HTTP)", () => {
 
     expect(users["Garage Durand"]).toEqual([]);
     expect(users["Boulangerie Martin"]).toEqual([
-      { id: expect.any(Number), email: "paul@martin.fr", name: "Paul", sso_linked: true, has_logged_in: false, rights: [] },
-      { id: expect.any(Number), email: "zoe@martin.fr", name: "Zoé", sso_linked: false, has_logged_in: true, rights: [] },
+      { id: expect.any(Number), email: "paul@martin.fr", name: "Paul", sso_linked: true, has_logged_in: false, disabled_at: null, rights: [] },
+      { id: expect.any(Number), email: "zoe@martin.fr", name: "Zoé", sso_linked: false, has_logged_in: true, disabled_at: null, rights: [] },
     ]);
   });
 });

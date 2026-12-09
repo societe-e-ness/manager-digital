@@ -10,6 +10,14 @@ function safeReturnTo(path: string | null) {
   return path && /^\/(?![/\\])/.test(path) && !path.includes('\\') ? path : '/'
 }
 
+/** Le message d'un échec de connexion SSO, d'après le type d'erreur renvoyé par l'API. */
+function loginError(type: string | null) {
+  if (!type) return null
+  return type === 'user-disabled'
+    ? "Votre accès au Manager Digital a été désactivé. Contactez l'agence."
+    : 'La connexion a échoué, réessayez.'
+}
+
 /**
  * Connexion : SSO auth.eness, ou lien magique en secours. Après connexion, retour vers
  * `returnTo` (par exemple l'autorisation du Plugin WP). Le lien magique arrive ici avec `token`.
@@ -18,7 +26,7 @@ export function ConnexionPage() {
   const [params] = useSearchParams()
   const returnTo = safeReturnTo(params.get('returnTo'))
   const token = params.get('token')
-  const [message, setMessage] = useState<string | null>(params.get('erreur') ? 'La connexion a échoué, réessayez.' : null)
+  const [message, setMessage] = useState<string | null>(loginError(params.get('erreur')))
   const [email, setEmail] = useState('')
   // le jeton ne sert qu'une fois : pas de seconde validation (StrictMode, nouveau rendu)
   const verified = useRef(false)

@@ -11,6 +11,7 @@ export type UserSummary = {
   name: string | null;
   sso_linked: boolean;
   has_logged_in: boolean;
+  disabled_at: string | null; // désactivé par l'agence : plus aucune connexion
 };
 export type InvitationValues = { email: string; name: string };
 
@@ -31,6 +32,8 @@ const MESSAGES: Record<string, string> = {
     "Cet Utilisateur n'est plus rattaché à ce Client : rechargez la page.",
   "user-email-taken":
     "Cet e-mail est déjà celui d'un Utilisateur, client ou agence.",
+  "user-disabled": "Cet Utilisateur est désactivé : réactivez-le d'abord.",
+  "user-is-self": "Vous ne pouvez pas désactiver votre propre accès.",
 };
 
 /** L'en-tête des pages de l'Administration : retour à l'accueil, titre, et passage d'une page à l'autre. */
@@ -178,17 +181,63 @@ function CopyLink({ link }: { link: string }) {
   );
 }
 
-/** L'état d'un Utilisateur : s'est-il déjà connecté, son SSO est-il relié ? */
+/** L'état d'un Utilisateur : désactivé, s'est-il déjà connecté, son SSO est-il relié ? */
 export function UserStatus({ user }: { user: UserSummary }) {
   return (
     <span>
-      {user.has_logged_in ? (
+      {user.disabled_at ? (
+        <span className="rs-tag rs-tag-warn">Désactivé</span>
+      ) : user.has_logged_in ? (
         <span className="rs-tag">S'est déjà connecté</span>
       ) : (
         <span className="rs-tag rs-tag-warn">Jamais connecté</span>
       )}
       {user.sso_linked && <span className="rs-tag rs-tag-ok">SSO relié</span>}
     </span>
+  );
+}
+
+/**
+ * Désactiver un Utilisateur (confirmé sur place : il est déconnecté partout, ses droits restent),
+ * ou le réactiver. `onDone` reçoit l'Utilisateur à jour.
+ */
+export function DisableButtons(props: {
+  user: UserSummary;
+  onDone: (user: UserSummary) => void;
+  onError: (message: string) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+
+  async function send(action: "disable" | "enable") {
+    const r = await api<UserSummary>(`/admin/users/${props.user.id}/${action}`, { method: "POST" });
+    setConfirming(false);
+    if ("error" in r) props.onError(r.error);
+    else props.onDone(r.data);
+  }
+
+  if (props.user.disabled_at) {
+    return (
+      <button type="button" onClick={() => send("enable")}>
+        Réactiver
+      </button>
+    );
+  }
+  if (!confirming) {
+    return (
+      <button type="button" className="rs-danger" onClick={() => setConfirming(true)}>
+        Désactiver
+      </button>
+    );
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setConfirming(false)}>
+        Annuler
+      </button>
+      <button type="button" className="rs-danger" onClick={() => send("disable")}>
+        Confirmer la désactivation
+      </button>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AdminNav,
   api,
+  DisableButtons,
   InvitationForm,
   Modal,
   SentLinkNotice,
@@ -615,12 +616,22 @@ export function AdministrationPage() {
             <div className="rs-card-head">
               <UserStatus user={open.user} />
               <div className="rs-actions">
-                <button
-                  type="button"
-                  onClick={() => resendLink(client, open.user)}
-                >
-                  Renvoyer le lien
-                </button>
+                {!open.user.disabled_at && (
+                  <button
+                    type="button"
+                    onClick={() => resendLink(client, open.user)}
+                  >
+                    Renvoyer le lien
+                  </button>
+                )}
+                <DisableButtons
+                  user={open.user}
+                  onDone={async (user) => {
+                    await reload();
+                    openAction({ id: open.id, kind: "view-user", user: { ...open.user, ...user } });
+                  }}
+                  onError={setCardError}
+                />
                 <button
                   type="button"
                   className="rs-danger"

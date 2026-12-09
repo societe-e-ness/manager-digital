@@ -39,12 +39,12 @@ export class AuthService {
   // --- Lien magique ---------------------------------------------------------
 
   /**
-   * Envoie un lien si l'email est connu. Ne dit jamais s'il l'est.
+   * Envoie un lien si l'email est connu (et l'Utilisateur actif). Ne dit jamais s'il l'est.
    * `returnTo` : chemin local du front où revenir après la connexion (ex. l'autorisation du Plugin WP).
    */
   async requestMagicLink(email: string, returnTo?: unknown) {
     const user = await this.findUserByEmail(email);
-    if (user) await this.issueMagicLink(user, "login", returnTo);
+    if (user && !user.disabled_at) await this.issueMagicLink(user, "login", returnTo);
   }
 
   /**
@@ -84,17 +84,18 @@ export class AuthService {
         where: { hash, used_at: null, expires_at: { gt: now } },
         data: { used_at: now },
       });
-      if (count !== 1) {
-        throw new ProblemException(
+      const invalid = () =>
+        new ProblemException(
           HttpStatus.UNAUTHORIZED,
           "magic-link-invalid",
           "Lien de connexion invalide",
           "Ce lien a expiré, a déjà été utilisé ou n'existe pas : en demander un nouveau",
         );
-      }
+      if (count !== 1) throw invalid();
 
-      const { user_id } = await tx.loginToken.findUniqueOrThrow({ where: { hash } });
-      return tx.session.create({ data: newSession(sessionToken, user_id, "MAGIC_LINK", userAgent), include: { user: true } });
+      const { user } = await tx.loginToken.findUniqueOrThrow({ where: { hash }, include: { user: true } });
+      if (user.disabled_at) throw invalid(); // sans dire pourquoi
+      return tx.session.create({ data: newSession(sessionToken, user.id, "MAGIC_LINK", userAgent), include: { user: true } });
     });
 
     return { sessionToken, expiresAt: session.expires_at, user: toAuthenticatedUser(session.user) };
@@ -109,6 +110,14 @@ export class AuthService {
    */
   async loginWithSso(identity: SsoIdentity, userAgent?: string) {
     const user = (await this.db.user.findUnique({ where: { sso_subject: identity.sub } })) ?? (await this.linkSsoAccount(identity));
+    if (user.disabled_at) {
+      throw new ProblemException(
+        HttpStatus.FORBIDDEN,
+        "user-disabled",
+        "Accès désactivé",
+        "Votre accès au Manager Digital a été désactivé : contactez l'agence",
+      );
+    }
 
     // le type agence / client est géré dans le Manager Digital : on signale seulement l'écart
     if (identity.type && identity.type !== user.type) {
@@ -146,7 +155,7 @@ export class AuthService {
    */
   async resolveSession(sessionToken: string) {
     let session = await this.db.session.findUnique({ where: { id: sha256(sessionToken) }, include: { user: true } });
-    if (!session || session.revoked_at || session.expires_at.getTime() <= Date.now()) return null;
+    if (!session || session.revoked_at || session.user.disabled_at || session.expires_at.getTime() <= Date.now()) return null;
 
     if (session.method === "SSO") {
       const rechecked = await this.recheckSso(session);
@@ -185,6 +194,7 @@ export class AuthService {
   private async linkSsoAccount(identity: SsoIdentity) {
     const byEmail = identity.emailVerified ? await this.findUserByEmail(identity.email) : undefined;
     if (byEmail && !byEmail.sso_subject) {
+      if (byEmail.disabled_at) return byEmail; // refusé ensuite, sans relier son compte auth.eness
       // conditionnel : deux premières connexions simultanées ne se marchent pas dessus
       await this.db.user.updateMany({ where: { id: byEmail.id, sso_subject: null }, data: { sso_subject: identity.sub } });
       const linked = await this.db.user.findUnique({ where: { sso_subject: identity.sub } });

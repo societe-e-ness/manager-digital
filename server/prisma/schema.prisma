@@ -26,6 +26,7 @@ model User {
   sso_subject String?  @unique // `sub` d'auth.eness, immuable : renseigné à la première connexion SSO
   name        String?
   type        UserType // agence ou client ; ne décide pas de la méthode de connexion (ADR 0001)
+  disabled_at DateTime? // désactivé par l'agence : plus aucune connexion ; null = actif
   created_at  DateTime @default(now())
 
   clients              UserClient[]

@@ -25,7 +25,7 @@ Décisions (2026-12-08) :
 
 **Front**
 - [x] Les textes d'invitation et de renvoi annoncent l'e-mail, ou son échec
-- [ ] Un vrai e-mail est reçu sur une boîte de test (recette à la main, avec la configuration Infomaniak)
+- [x] Un vrai e-mail est reçu sur une boîte de test (recette à la main, avec la configuration Infomaniak)
 
 > **Mise en oeuvre** : module `core/mail/` (`Mailer`, SMTP par `nodemailer` 10.6.4, ou logs sans `SMTP_HOST` hors production) ; le point d'envoi `MailMagicLinkSender` compose les deux e-mails. Port 465 en TLS direct, sinon STARTTLS obligatoire (`requireTLS`). L'ADR 0003 est amendé (durée du lien d'invitation).
 > **À savoir** : en développement, sans SMTP, l'e-mail est écrit dans les logs et `email_sent` vaut vrai.

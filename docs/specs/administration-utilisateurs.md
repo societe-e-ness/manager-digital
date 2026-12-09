@@ -90,6 +90,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 - **`email_sent`** (ticket 10) : les invitations et le renvoi le renvoient à côté du lien ; vrai si l'e-mail est parti, faux s'il a échoué ou s'il n'y avait pas de lien.
 - **Lister l'équipe agence** (`GET /admin/agency-users`) : identifiant, e-mail, nom, `sso_linked`, `has_logged_in`.
 - **Inviter dans l'équipe agence** (`POST /admin/agency-users`, avec e-mail et nom) : 201 avec l'Utilisateur et le lien.
+- **Désactiver, réactiver** (ticket 11, `POST /admin/users/:id/disable` et `/enable`) : 200 avec l'Utilisateur, qui porte désormais partout `disabled_at` (null s'il est actif). Désactiver révoque ses sessions et ses jetons du Plugin WP et fait expirer ses liens ; ses rattachements, ses droits et ses Intégrations restent. Pas soi-même (409 `user-is-self`). Désactivé, il ne se connecte plus (lien, SSO avec `user-disabled`, Plugin WP), et on ne peut ni lui renvoyer de lien ni l'inviter dans un Client (409 `user-disabled`).
 - **Erreurs typées** :
 
 | `type` | Statut | Cas |
@@ -97,6 +98,8 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 | `user-already-in-client` | 409 | L'Utilisateur est déjà rattaché à ce Client |
 | `user-is-agency` | 409 | Inviter un Utilisateur agence dans un Client, ou cocher ses droits |
 | `user-email-taken` | 409 | Inviter dans l'équipe agence un e-mail déjà pris |
+| `user-disabled` | 409 | Renvoyer un lien à un Utilisateur désactivé, ou l'inviter dans un Client (ticket 11) |
+| `user-is-self` | 409 | Se désactiver soi-même (ticket 11) |
 | `user-not-found` | 404 | Utilisateur inconnu |
 | `user-not-in-client` | 404 | L'Utilisateur n'est pas rattaché au Client, ou au Client du Site visé |
 | `user-invalid-request` | 400 | E-mail invalide, nom vide, Fonctionnalité inconnue, d'Administration ou non ouverte sur le Site |
@@ -150,7 +153,7 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
 ## Out of Scope
 
 - L'envoi réel des e-mails : ticket « Module mail », à part (fait depuis : ticket 10).
-- La désactivation d'un Utilisateur, en particulier d'un membre de l'agence qui part : ticket « Désactiver un Utilisateur », à part. Supprimer un Utilisateur échoue s'il a connecté une Intégration.
+- La désactivation d'un Utilisateur, en particulier d'un membre de l'agence qui part : ticket « Désactiver un Utilisateur », à part (fait depuis : ticket 11). Supprimer un Utilisateur échoue s'il a connecté une Intégration.
 - La suppression définitive d'un Utilisateur et la modification de son e-mail.
 - Les Packs, les droits « pour tous les Sites » d'un Utilisateur client et les surcharges REMOVE.
 - La création du compte auth.eness, qui reste une démarche de l'agence.
@@ -168,4 +171,4 @@ Toutes les routes sont sous `/admin`, authentifiées par session et protégées 
   Deux tickets en attente gardent la trace du module mail et de la désactivation.
 - **Vocabulaire** : le glossaire porte désormais Invitation, et la définition d'Administration couvre les Utilisateurs.
 - **V1 pragmatique**, versions figées (NestJS 11, Prisma 7), aucune dépendance ajoutée par cette tranche (le module mail du ticket 10 ajoute `nodemailer`, épinglé).
-- **Déploiement** : aucune migration. Le module mail (ticket 10) exige la configuration SMTP en production (voir `server/.env.example`).
+- **Déploiement** : aucune migration, sauf celle de la désactivation (ticket 11, `disabled_at`). Le module mail (ticket 10) exige la configuration SMTP en production (voir `server/.env.example`).
