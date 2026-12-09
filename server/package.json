@@ -59,7 +59,7 @@
   },
   "jest": {
     "setupFiles": [
-      "dotenv/config"
+      "<rootDir>/../test/setup-unit.ts"
     ],
     "moduleFileExtensions": [
       "js",
