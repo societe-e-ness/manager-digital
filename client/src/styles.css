@@ -1,3 +1,36 @@
+/* Tailwind SANS son reset (preflight) : il changerait l'allure des anciennes pages (.rs ci-dessous).
+   À ajouter (@import "tailwindcss/preflight.css" layer(base)) quand toutes les pages auront été refaites. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Thème des maquettes : bg-page, border-line, text-muted, bg-primary… */
+@theme {
+  --font-sans: Inter, system-ui, sans-serif;
+  --color-page: #f6f7f9;
+  --color-line: #e4e7ec;
+  --color-line-soft: #f0f2f5;
+  --color-field: #d0d5dd;
+  --color-ink: #101828;
+  --color-muted: #5d6673;
+  --color-nav: #344054;
+  --color-primary: #2f5bd3;
+  --color-primary-strong: #1e3f9e;
+  --color-primary-soft: #eef2fb;
+  --color-success: #157347;
+  --color-success-soft: #e8f5ee;
+  --color-danger: #b42318;
+  --color-danger-strong: #7a1a12;
+  --color-danger-soft: #fdecea;
+  --color-danger-line: #f6c9c4;
+}
+
+/* dans la couche base : les classes Tailwind (couche utilities) passent devant */
+@layer base {
+  body { margin: 0; background: var(--color-page); }
+  *, ::before, ::after { box-sizing: border-box; }
+}
+
 /* Feuille commune à toutes les pages, importée une fois dans main.tsx : le strict minimum pour être lisible.
    Préfixe .rs hérité de la page Réseaux sociaux, gardé pour ne pas retoucher le JSX. */
 
