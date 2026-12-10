@@ -161,7 +161,7 @@ export function AdministrationPage() {
                   <div className="flex items-center gap-3">
                     <Avatar name={c.name} />
                     <div>
-                      <Link to={`/administration/clients/${c.id}`} className="font-semibold text-ink no-underline hover:text-primary-strong hover:underline">
+                      <Link to={`/administration/clients/${c.id}`} className="font-semibold text-ink no-underline hover:text-olive hover:underline">
                         {c.name}
                       </Link>
                       {c.siret && <div className="text-xs text-muted">SIRET {formatSiret(c.siret)}</div>}

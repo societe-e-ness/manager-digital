@@ -13,8 +13,8 @@ type Resource = {
 
 // les réseaux branchés aujourd'hui (Meta) ; LinkedIn est annoncé « Bientôt »
 const NETWORKS = [
-  { type: 'FACEBOOK_PAGE', label: 'Facebook', short: 'Fb', badge: 'bg-[#e8eefb] text-primary-strong' },
-  { type: 'INSTAGRAM_ACCOUNT', label: 'Instagram', short: 'Ig', badge: 'bg-[#f7e9f1] text-[#8a2457]' },
+  { type: 'FACEBOOK_PAGE', label: 'Facebook', short: 'Fb', badge: 'bg-facebook-soft text-facebook' },
+  { type: 'INSTAGRAM_ACCOUNT', label: 'Instagram', short: 'Ig', badge: 'bg-instagram-soft text-instagram' },
 ] as const
 
 const MODULES: { feature: Feature; title: string; text: string }[] = [
@@ -24,7 +24,7 @@ const MODULES: { feature: Feature; title: string; text: string }[] = [
 ]
 
 const SOON = 'Disponible prochainement'
-const card = 'rounded-xl border border-line bg-white'
+const card = 'rounded-[18px] border border-line bg-white'
 
 /**
  * Tableau de bord du Site courant. Les publications (échecs, programmées, à venir) attendent un endpoint
@@ -53,7 +53,7 @@ export function HomePage() {
       </div>
 
       {sites === null ? (
-        <div className="h-40 animate-pulse rounded-xl bg-line-soft" />
+        <div className="h-40 animate-pulse rounded-[18px] bg-line-soft" />
       ) : site === null ? (
         <div className={`${card} px-5 py-8 text-center text-muted`}>Aucun site n'est encore rattaché à votre compte.</div>
       ) : (
@@ -91,7 +91,7 @@ function SiteDashboard({ site }: { site: Site }) {
 
   const connected = resources?.filter((r) => r.accessible && NETWORKS.some((n) => n.type === r.type)) ?? []
   const missing = NETWORKS.filter((n) => !resources?.some((r) => r.type === n.type)).length
-  const socialLink = `/reseaux-sociaux?clientId=${site.clientId}`
+  const socialLink = '/reseaux-sociaux' // la page suit le Site choisi dans le menu
 
   return (
     <>
@@ -178,7 +178,7 @@ function Kpi({ label, value, hint }: { label: string; value: string | null; hint
 function CardHead({ title }: { title: string }) {
   return (
     <div className="border-b border-line px-5 py-4">
-      <h2 className="m-0 text-[15px] font-semibold">{title}</h2>
+      <h2 className="section-title m-0">{title}</h2>
     </div>
   )
 }
@@ -202,10 +202,10 @@ function OtherModules() {
   if (soon.length === 0) return null
   return (
     <section>
-      <h2 className="mb-3 mt-0 text-[15px] font-semibold">Autres modules</h2>
+      <h2 className="section-title mb-3 mt-0">Autres modules</h2>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
         {soon.map((m) => (
-          <div key={m.feature} className="rounded-xl border border-dashed border-field bg-[#fbfbfc] px-5 py-[18px]">
+          <div key={m.feature} className="rounded-[18px] border border-dashed border-field bg-surface-muted px-5 py-[18px]">
             <div className="font-semibold">{m.title}</div>
             <div className="mt-1 text-[13px] text-muted">{m.text}</div>
             <div className="mt-3 text-xs font-medium text-muted">{SOON}</div>

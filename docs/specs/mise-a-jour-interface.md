@@ -29,6 +29,7 @@ On insère les maquettes dans le client existant, page par page, sans changer d'
   - une page Équipe agence.
 
   Les formulaires s'ouvrent dans des panneaux latéraux. Les suppressions passent par une confirmation centrée.
+- **La page Réseaux sociaux** suit le Site choisi dans le menu. Elle reprend la structure de la maquette (onglets Publications, Calendrier, Comptes connectés), mais seul « Comptes connectés » est branché : Intégrations Meta du Client, Ressources et leur rattachement aux Sites.
 - **Connexion et autorisation du Plugin WP** prennent le même style. Le SSO est mis en avant et le lien magique reste le recours (ADR 0001).
 - **Ce que le back ne fournit pas encore reste visible**, marqué « Bientôt » ou « Disponible prochainement », jamais simulé avec de fausses données.
 
@@ -122,9 +123,24 @@ On insère les maquettes dans le client existant, page par page, sans changer d'
 66. En tant qu'Utilisateur, je veux pouvoir refuser ou autoriser explicitement, pour garder la main sur ce que le Plugin WP peut faire (ADR 0002).
 67. En tant qu'Utilisateur, je veux un message clair si la demande d'autorisation est invalide ou si aucun de mes Sites ne correspond, pour comprendre pourquoi je ne peux pas continuer.
 
+### Réseaux sociaux
+
+68. En tant qu'Utilisateur, je veux que la page Réseaux sociaux porte sur le Client du Site choisi dans le menu, et qu'elle change avec lui, pour ne pas avoir à choisir le Client une seconde fois.
+69. En tant qu'Utilisateur, je veux voir le nom du Client et le domaine du Site en tête de la page, pour savoir sur quoi je travaille.
+70. En tant qu'Utilisateur, je veux voir les onglets Publications et Calendrier marqués « Bientôt » et non cliquables, et le bouton « Nouvelle publication » désactivé, pour savoir ce qui arrive.
+71. En tant qu'Utilisateur, je veux voir les Intégrations Meta du Client, avec la personne qui a connecté chaque compte, le nombre de Ressources atteintes et leur statut (active, expirée, révoquée), pour savoir lesquelles fonctionnent.
+72. En tant qu'Utilisateur, je veux connecter un compte Meta depuis la page, puis y revenir avec un message de confirmation ou d'erreur, pour brancher les réseaux du Client.
+73. En tant qu'Utilisateur agence, je veux qu'au retour de Meta le menu passe sur un Site du Client pour lequel j'ai connecté le compte, pour voir tout de suite le résultat.
+74. En tant qu'Utilisateur, je veux actualiser la liste des Ressources d'une Intégration, pour voir une page créée chez Meta depuis la connexion.
+75. En tant qu'Utilisateur, je veux déconnecter une Intégration après une confirmation qui en explique la conséquence, pour ne pas couper la Diffusion par erreur.
+76. En tant qu'Utilisateur client, je ne veux voir « Déconnecter » que sur les comptes que j'ai connectés moi-même, puisque le serveur refuse les autres.
+77. En tant qu'Utilisateur, je veux voir les Ressources du Client avec leur réseau, leur Site de rattachement et leur état (active, à reconnecter), pour savoir où les Actualités seront diffusées.
+78. En tant qu'Utilisateur, je veux rattacher une Ressource libre à un Site du Client, ou la détacher, pour choisir où ses Actualités sont diffusées.
+79. En tant qu'Utilisateur, je veux voir une Ressource rattachée à un autre Client marquée comme telle, sans action possible, pour comprendre pourquoi je ne peux pas la rattacher.
+
 ### Pages pas encore reprises
 
-68. En tant qu'Utilisateur, je veux que les pages pas encore reprises (Réseaux sociaux, confidentialité) gardent leur rendu actuel, pour que l'application reste utilisable pendant la reprise.
+80. En tant qu'Utilisateur, je veux que la page de confidentialité garde son rendu actuel, pour qu'elle reste lisible pendant la reprise.
 
 ## Implementation Decisions
 
@@ -135,6 +151,8 @@ On insère les maquettes dans le client existant, page par page, sans changer d'
 - **La coquille fournit un contexte partagé** aux pages enfants : l'Utilisateur connecté, ses Sites (Site, domaine, Client) et le Site choisi. Elle le construit à partir de l'Utilisateur connecté et des Clients de l'Utilisateur. Le dernier Site choisi est mémorisé dans le navigateur.
 - **Un point unique décide de l'état d'un espace du Pilotage** dans le menu et sur l'accueil : actif, « Bientôt » ou masqué. Aujourd'hui seuls les Réseaux sociaux sont actifs. Brancher un espace revient à changer cet état.
 - **Le tableau de bord lit les Ressources du Client** depuis la route des Intégrations existante et garde celles du Site choisi. Les indicateurs de Publications ne sont pas calculés : les Publications ne sont lisibles qu'à travers le Plugin WP, pas avec la session.
+- **La page Réseaux sociaux suit le Site choisi dans le menu.** Elle n'a plus son propre choix de Client, et le lien du menu ne porte plus de paramètre. La coquille expose le choix du Site aux pages. Au retour de Meta, le serveur renvoie sur la page avec le Client concerné : la page fait passer le menu sur un Site de ce Client, puis retire ces paramètres de l'URL, pour que le message ne revienne pas à l'actualisation.
+- **Seul l'onglet « Comptes connectés » est branché**, sur les routes existantes des Intégrations : liste des Intégrations et des Ressources du Client, connexion Meta, actualisation, rattachement et détachement d'une Ressource, déconnexion. La déconnexion passe par une confirmation centrée, à la place de la boîte de dialogue du navigateur. Les onglets Publications et Calendrier restent « Bientôt » (voir #40).
 - **L'Administration utilise uniquement les routes existantes.** Liste des Clients avec leurs Sites, Utilisateurs et droits ; création, modification et suppression des Clients et des Sites ; Fonctionnalités ; Invitation d'un Utilisateur client ou d'un Utilisateur agence ; droits par Site ; retrait d'un Client ; renvoi du lien magique ; désactivation et réactivation. La fiche d'un Client relit toute la liste et y prend le Client, car il n'existe pas de route pour un seul Client.
 - **L'ouverture d'une Fonctionnalité du Site est optimiste.** L'interface change aussitôt, puis revient en arrière avec un message si le serveur refuse.
 - **Panneaux et confirmations** utilisent l'élément `dialog` natif (fond, touche Échap, focus), sans bibliothèque. Les suppressions exigent de taper un mot exact : le nom du Client ou le domaine du Site.
@@ -147,13 +165,14 @@ On insère les maquettes dans le client existant, page par page, sans changer d'
   La carte d'authentification et l'indicateur de chargement sont partagés entre la connexion et l'autorisation du Plugin WP.
 - **Ce qui n'existe pas côté back est affiché comme à venir, jamais simulé :**
   - indicateurs de Publications et suivi des Publications programmées ;
+  - onglets Publications et Calendrier de la page Réseaux sociaux, et la pastille d'échecs du menu ;
   - LinkedIn ;
   - rédaction depuis l'application ;
   - Packs et onglet de gestion des Packs ;
   - envoi d'un lien au contact à la création d'un Client ;
   - espaces Avis, Statistiques et Campagnes.
 - **Routes manquantes côté back**, à traiter dans des issues séparées :
-  - Publications d'un Site lisibles avec la session (indicateurs et suivi) ;
+  - Publications d'un Site lisibles et relançables avec la session (onglet Publications, indicateurs, pastille d'échecs du menu) : #40 ;
   - Fonctionnalités de l'Utilisateur connecté sur un Site, pour adapter l'interface à ses droits ;
   - Packs par Site et leur attribution ;
   - date de dernier accès d'un Utilisateur ;
@@ -181,13 +200,20 @@ On insère les maquettes dans le client existant, page par page, sans changer d'
      - renvoi du lien, désactivation, réactivation, retrait ;
      - suppression d'un Client avec des Sites (refus), puis sans Site (retour sur la liste avec un message).
   8. Équipe agence : Invitation d'un collègue, renvoi du lien, désactivation, réactivation.
-  9. Pages Réseaux sociaux et confidentialité : rendu inchangé.
+  9. Réseaux sociaux :
+     - la page suit le Site choisi dans le menu, et change avec lui ;
+     - connexion d'un compte Meta, retour avec message, menu passé sur un Site du Client, URL nettoyée ;
+     - refus du consentement chez Meta : message d'erreur ;
+     - actualisation, rattachement et détachement d'une Ressource, déconnexion avec confirmation ;
+     - en Utilisateur client : « Déconnecter » absent sur le compte d'une autre personne ;
+     - Utilisateur sans le droit de gérer les réseaux sociaux : message explicite.
+  10. Page de confidentialité : rendu inchangé.
 - **Côté serveur, rien n'est ajouté.** Les routes utilisées sont déjà couvertes par les tests e2e du serveur (Administration des Clients, des Sites, des Utilisateurs et de leurs droits, désactivation, authentification, Clients de l'Utilisateur, Intégrations). Ils restent le filet de sécurité de cette issue.
 - **Prior art** : aucun test front n'existe dans le dépôt. Les tests e2e du serveur servent de modèle pour décrire des parcours de bout en bout.
 
 ## Out of Scope
 
-- La page Réseaux sociaux (maquette Social.html à venir) et la page de confidentialité.
+- Les onglets Publications et Calendrier de la page Réseaux sociaux, qui attendent #40 côté serveur, et la page de confidentialité.
 - Toute route ou modification côté back, y compris les routes manquantes listées plus haut.
 - L'outillage de test du front (Playwright, Vitest ou autre) : il sera décidé avec le futur découpage du front.
 - L'architecture front du brief (bibliothèque de composants, cache de requêtes, formulaires, validation, client généré, Swagger) et le refactoring de la structure à plat.

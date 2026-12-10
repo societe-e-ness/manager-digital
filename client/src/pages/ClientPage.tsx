@@ -100,12 +100,12 @@ export function ClientPage() {
         ) : clients ? (
           <div className={`${cardClass} px-5 py-10 text-center text-muted`}>
             Ce client n'existe pas ou plus.{" "}
-            <Link to="/administration/clients" className="text-primary">
+            <Link to="/administration/clients" className="text-muted no-underline hover:text-olive">
               Retour à la liste
             </Link>
           </div>
         ) : (
-          <div className="h-64 animate-pulse rounded-xl bg-line-soft" />
+          <div className="h-64 animate-pulse rounded-[18px] bg-line-soft" />
         )}
       </main>
     );
@@ -218,7 +218,7 @@ export function ClientPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-soft font-bold text-primary-strong">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-lime-soft font-bold text-olive">
             {initials(client.name)}
           </div>
           <div>
@@ -238,7 +238,7 @@ export function ClientPage() {
 
       <div className="flex flex-wrap items-start gap-4">
         <section className={`${cardClass} flex min-w-0 flex-[1_1_280px] flex-col gap-3.5 px-5 py-[18px]`}>
-          <h2 className="m-0 text-[15px] font-semibold">Informations</h2>
+          <h2 className="section-title m-0">Informations</h2>
           <Info label="SIRET">{client.siret ? formatSiret(client.siret) : "—"}</Info>
           <Info label="Adresse">
             <span className="whitespace-pre-line">{client.address || "—"}</span>
@@ -257,7 +257,7 @@ export function ClientPage() {
 
         <section className={`${cardClass} min-w-0 flex-[2_1_520px]`}>
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-            <h2 className="m-0 text-[15px] font-semibold">Sites et modules souscrits</h2>
+            <h2 className="section-title m-0">Sites et modules souscrits</h2>
             <button type="button" className={`${btnSecondary} ${btnSmall}`} onClick={() => openPanel({ kind: "add-site", values: newSiteForm(features) })}>
               Ajouter un site
             </button>
@@ -266,12 +266,12 @@ export function ClientPage() {
           {client.sites.map((site) => (
             <div key={site.id} className="flex flex-col gap-3.5 border-b border-line-soft px-5 py-4 last:border-b-0">
               <div className="flex flex-wrap items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-xs font-semibold uppercase text-primary-strong">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-lime-soft text-xs font-semibold uppercase text-olive">
                   {site.domain.charAt(0)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold">{site.name}</div>
-                  <a href={`https://${site.domain}`} target="_blank" rel="noreferrer" className="text-[13px] text-primary no-underline hover:underline">
+                  <a href={`https://${site.domain}`} target="_blank" rel="noreferrer" className="text-[13px] text-muted no-underline hover:text-olive hover:underline">
                     {site.domain}
                   </a>
                 </div>
@@ -296,7 +296,7 @@ export function ClientPage() {
                   return (
                     <label
                       key={f.slug}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-[10px] border p-3 ${on ? "border-primary bg-[#f4f7fe]" : "border-line bg-white hover:bg-page"}`}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-[10px] border p-3 ${on ? "border-primary bg-lime-soft" : "border-line bg-white hover:bg-page"}`}
                     >
                       <input
                         type="checkbox"
@@ -320,7 +320,7 @@ export function ClientPage() {
       <section className={cardClass}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <h2 className="m-0 text-[15px] font-semibold">Utilisateurs</h2>
+            <h2 className="section-title m-0">Utilisateurs</h2>
             <div className="text-[13px] text-muted">Les clients se connectent par lien e-mail, ou par le SSO une fois relié.</div>
           </div>
           <button type="button" className={`${btnPrimary} !min-h-10 !px-3.5 !text-[13px]`} onClick={() => openPanel({ kind: "invite", values: { email: "", name: "" } })}>
@@ -393,7 +393,7 @@ export function ClientPage() {
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger-line bg-white px-5 py-4">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-danger-line bg-white px-5 py-4">
         <div>
           <div className="font-semibold">Supprimer ce client</div>
           <div className="text-[13px] text-muted">
@@ -612,11 +612,11 @@ export function ClientPage() {
 function Breadcrumb({ name }: { name: string }) {
   return (
     <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-[13px] text-muted">
-      <Link to="/administration/clients" className="text-primary no-underline hover:underline">
+      <Link to="/administration/clients" className="text-ink no-underline hover:text-olive hover:underline">
         Administration
       </Link>
       <span aria-hidden="true">/</span>
-      <Link to="/administration/clients" className="text-primary no-underline hover:underline">
+      <Link to="/administration/clients" className="text-ink no-underline hover:text-olive hover:underline">
         Clients
       </Link>
       <span aria-hidden="true">/</span>
