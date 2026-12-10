@@ -32,11 +32,27 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+**One GitHub issue per spec, never one per ticket.**
+
+- **A spec**: write the full text to `docs/specs/<feature>.md`, then create one short GitHub issue (a few lines of summary and a link to the file), added to the Project (see **GitHub Project** below).
+- **Tickets**: write them as local files, never as GitHub issues: `.scratch/<feature>/issues/NN-<slug>.md` (`.scratch/` is git-ignored). Each file has a `# NN: <title>` heading, then `**What to build:**`, `**Blocked by:** NN, NN` (or `none`), `**Status:** <triage label>` and a checklist of acceptance criteria. Then add a task list to the spec's GitHub issue body, one line per ticket: `- [ ] NN: <title>`.
 
 ## When a skill says "fetch the relevant ticket"
 
-Read it as in **Read an issue** above.
+- **A ticket** (a number like `07`, or a file): read `.scratch/<feature>/issues/NN-*.md`, then the spec it belongs to in `docs/specs/`.
+- **A spec**: read its GitHub issue as in **Read an issue** above, then follow the link to `docs/specs/`.
+
+## Ticket status, blocking and closing
+
+- **Status** and **blocking** live in the ticket file: its `**Status:**` and `**Blocked by:**` lines. A ticket is startable when every ticket in its `Blocked by` line has `**Status:** done`. The GitHub sub-issue and native-dependency commands above don't apply to tickets.
+- **A ticket is done**: set `**Status:** done` in its file, then tick its line in the spec's issue: `gh issue view <n> --json body --jq .body > body.md`, change `- [ ] NN:` into `- [x] NN:`, then `gh issue edit <n> --body-file body.md`.
+- **Every ticket is done**: comment on the spec's issue, close it, and set its Project Status to Terminé.
+
+## Pull requests
+
+- **One PR per feature branch.** Its body must contain `Closes #<spec issue>` (the spec's GitHub issue, never a ticket number). GitHub then links the PR to the issue: the Project workflow **Pull request linked to issue** moves the issue to **En relecture**, and on merge **Pull request merged** moves it to **Terminé**.
+- The `Closes` keyword only closes the issue when the PR targets the default branch (`main`). For a PR into another branch, close the issue by hand after the merge, as in **Close** above.
+- Find the spec issue from the spec file: the `Suivi : #<n>` link in its header.
 
 ## Wayfinding operations
 
@@ -53,9 +69,8 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 - Repo : `societe-e-ness/manager-digital`.
 - Tickets rédigés en français, avec le vocabulaire de `GLOSSARY.md`.
-- **Spec** : le texte complet vit dans `docs/specs/<feature>.md`, versionné avec le code. L'issue GitHub de la spec n'en est que la carte de suivi : un résumé de quelques lignes et le lien vers le fichier. Quand un skill dit de publier une spec, écrire le fichier puis créer cette issue courte.
-- **Tickets** : des sous-issues GitHub de l'issue de suivi de la spec. Pour lire une spec depuis un ticket, suivre le lien de l'issue parente vers `docs/specs/`.
-- Les tickets d'avant GitHub (`.scratch/`) ne sont plus dans le dépôt : ils restent dans l'historique git, et en local chez qui les a.
+- **Spec** : le texte complet vit dans `docs/specs/<feature>.md`, versionné avec le code. Son issue GitHub n'est qu'une carte de suivi : un résumé, le lien vers le fichier et la liste de tâches des tickets.
+- **Tickets** : uniquement en local, dans `.scratch/<feature>/issues/` (ignoré par git), pour ne pas créer une issue GitHub par ticket. Les tickets d'avant GitHub restent dans l'historique git.
 - Sous Windows, `gh` peut manquer du PATH du shell : `export PATH="$PATH:/c/Program Files/GitHub CLI"`.
 
 ## GitHub Project

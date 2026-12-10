@@ -1,12 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { API } from '../api.ts'
+import { Icon, useShell, type Site, type User } from '../Layout.tsx'
+import {
+  Avatar,
+  Notice,
+  Panel,
+  Pill,
+  Toast,
+  btnDanger,
+  btnPrimary,
+  btnSecondary,
+  btnSmall,
+  cardClass,
+  inputClass,
+  sendJson,
+  tdClass,
+  thClass,
+} from './administration.tsx'
 
-type Site = { id: number; domain: string }
-type Client = { id: number; name: string; sites: Site[] }
+type ResourceType = 'FACEBOOK_PAGE' | 'INSTAGRAM_ACCOUNT' | 'AD_ACCOUNT'
 type Resource = {
   id: number
-  type: 'FACEBOOK_PAGE' | 'INSTAGRAM_ACCOUNT' | 'AD_ACCOUNT'
+  type: ResourceType
   name: string
   site_id: number | null
   attached_elsewhere: boolean
@@ -19,15 +35,25 @@ type Integration = {
   resources: Resource[]
 }
 
-const RESOURCE_TYPES = { FACEBOOK_PAGE: 'Page Facebook', INSTAGRAM_ACCOUNT: 'Instagram', AD_ACCOUNT: 'Compte publicitaire' }
-const STATUSES = { ACTIVE: 'Active', EXPIRED: 'Expirée', REVOKED: 'Révoquée' }
+const NETWORKS: Record<ResourceType, { label: string; className: string }> = {
+  FACEBOOK_PAGE: { label: 'Facebook', className: 'bg-facebook-soft text-facebook' },
+  INSTAGRAM_ACCOUNT: { label: 'Instagram', className: 'bg-instagram-soft text-instagram' },
+  AD_ACCOUNT: { label: 'Publicité', className: 'bg-line-soft text-nav' },
+}
+const STATUSES = {
+  ACTIVE: { label: 'Active', tone: 'success' },
+  EXPIRED: { label: 'Expirée', tone: 'danger' },
+  REVOKED: { label: 'Révoquée', tone: 'danger' },
+} as const
+
+const SOON = 'Disponible prochainement'
 
 // les erreurs de l'API, d'après leur `type` stable ; à défaut, le `detail` renvoyé par l'API
 const MESSAGES: Record<string, string> = {
   'missing-feature': "Vous n'avez pas le droit de gérer les réseaux sociaux de ce Client.",
   'agency-only': "Action réservée à l'agence.",
-  'resource-already-attached': 'Cette Ressource est déjà rattachée à un autre Site : détachez-la d’abord.',
-  'resource-not-reachable': 'Aucun compte Meta de ce Client ne mène à cette Ressource.',
+  'resource-already-attached': 'Cette page est déjà rattachée à un autre site : détachez-la d’abord.',
+  'resource-not-reachable': 'Aucun compte Meta de ce Client ne mène à cette page.',
   'not-integration-owner': 'Seule la personne qui a connecté ce compte, ou l’agence, peut le déconnecter.',
   'meta-consent-refused': 'La connexion à Meta a été annulée.',
   'oauth-state-mismatch': 'La connexion Meta a été lancée depuis une autre session : recommencez.',
@@ -57,196 +83,314 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<Result<T>> 
   }
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
-
-/** Gestion des branchements Meta d'un Client : comptes connectés, pages, rattachement aux Sites. */
+/**
+ * Réseaux sociaux du Client du Site choisi dans le menu. Seul l'onglet « Comptes connectés » est branché :
+ * les Publications ne sont lisibles qu'avec le jeton du Plugin WP (/plugin/publications), pas avec la session.
+ */
 export function ReseauxSociauxPage() {
+  const { user, sites, site, chooseSite } = useShell()
   const [params, setParams] = useSearchParams()
-  const [clients, setClients] = useState<Client[] | null>(null)
-  const [integrations, setIntegrations] = useState<Integration[]>([])
-  const [resources, setResources] = useState<Resource[]>([])
-  // retour de Meta : ?connexion=ok ou ?erreur=<type>
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(() => {
-    if (params.get('connexion') === 'ok') return { ok: true, text: 'Compte Meta connecté : ses pages sont listées ci-dessous.' }
+  // retour de Meta : ?clientId=…&connexion=ok ou &erreur=<type>
+  const [toast, setToast] = useState<string | null>(() =>
+    params.get('connexion') === 'ok' ? 'Compte Meta connecté : ses pages sont listées ci-dessous.' : null,
+  )
+  const [metaError] = useState(() => {
     const error = params.get('erreur')
-    return error ? { ok: false, text: MESSAGES[error] ?? 'La connexion à Meta a échoué.' } : null
+    return error ? (MESSAGES[error] ?? 'La connexion à Meta a échoué.') : null
   })
 
-  // seul un Client de la liste compte (un clientId inconnu est ignoré) ; un seul Client : choisi d'office
-  const requested = Number(params.get('clientId'))
-  const client = clients?.find((c) => c.id === requested) ?? (clients?.length === 1 ? clients[0] : undefined)
-  const clientId = client?.id ?? null
-  // le Client affiché : une réponse arrivée après un changement de Client est ignorée
-  const shown = useRef(clientId)
-  shown.current = clientId
-
+  // au retour de Meta, le menu passe sur un Site du Client concerné ; puis l'URL est nettoyée,
+  // pour que le message ne revienne pas à l'actualisation
+  const returned = sites?.find((s) => s.clientId === Number(params.get('clientId'))) ?? null
   useEffect(() => {
-    api<Client[]>('/me/clients').then((r) => ('data' in r ? setClients(r.data) : setNotice({ ok: false, text: r.error })))
-    // le message de retour de Meta est lu : on le retire de l'URL pour qu'il ne revienne pas à l'actualisation
-    if (params.has('connexion') || params.has('erreur')) {
-      const clientParam = params.get('clientId')
-      setParams(clientParam ? { clientId: clientParam } : {}, { replace: true })
-    }
-  }, []) // une seule fois, à l'arrivée sur la page
+    if (sites === null || params.size === 0) return
+    if (returned && returned.clientId !== site?.clientId) chooseSite(returned.id)
+    setParams({}, { replace: true })
+  }, [sites]) // une fois les Sites connus
+
+  const current = returned ?? site
+  const clientSites = current ? (sites ?? []).filter((s) => s.clientId === current.clientId) : []
+
+  return (
+    <main className="flex max-w-[1240px] flex-col gap-5 px-4 pb-12 pt-7 md:px-9">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="text-[13px] text-muted">{current ? `${current.clientName} · ${current.domain}` : ' '}</div>
+          <h1 className="mb-0 mt-1 text-[26px] font-bold tracking-[-.01em]">Réseaux sociaux</h1>
+        </div>
+        <button
+          type="button"
+          disabled
+          title={SOON}
+          className="inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-[10px] border-0 bg-primary px-[18px] font-sans text-[14px] font-semibold text-white opacity-50"
+        >
+          <Icon d="M12 5v14M5 12h14" size={16} />
+          Nouvelle publication
+          <span className="rounded-full bg-white/20 px-2 text-[11px]">Bientôt</span>
+        </button>
+      </div>
+
+      <div role="tablist" aria-label="Réseaux sociaux" className="flex gap-6 border-b border-line">
+        {['Publications', 'Calendrier'].map((label) => (
+          <button
+            key={label}
+            type="button"
+            role="tab"
+            aria-selected={false}
+            disabled
+            title={SOON}
+            className="flex min-h-11 cursor-not-allowed items-center gap-2 border-0 bg-transparent p-0 font-sans text-[14px] text-muted"
+          >
+            {label}
+            <span className="text-[11px]">Bientôt</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected
+          id="tab-comptes"
+          aria-controls="panel-comptes"
+          className="-mb-px min-h-11 cursor-default border-0 border-b-2 border-solid border-primary bg-transparent p-0 font-sans text-[14px] font-semibold text-ink"
+        >
+          Comptes connectés
+        </button>
+      </div>
+
+      <div role="tabpanel" id="panel-comptes" aria-labelledby="tab-comptes" className="flex flex-col gap-5">
+        {metaError && <Notice>{metaError}</Notice>}
+        {sites === null ? (
+          <div className="h-40 animate-pulse rounded-[18px] bg-line-soft" />
+        ) : current === null ? (
+          <div className={`${cardClass} px-5 py-8 text-center text-muted`}>Aucun site n'est encore rattaché à votre compte.</div>
+        ) : (
+          <ConnectedAccounts key={current.clientId} user={user} site={current} clientSites={clientSites} onSuccess={setToast} />
+        )}
+      </div>
+
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </main>
+  )
+}
+
+/** Les Intégrations Meta du Client et les Ressources qu'elles atteignent, à rattacher aux Sites. */
+function ConnectedAccounts(props: { user: User; site: Site; clientSites: Site[]; onSuccess: (message: string) => void }) {
+  const { user, site, clientSites, onSuccess } = props
+  const clientId = site.clientId
+  const [integrations, setIntegrations] = useState<Integration[] | null>(null)
+  const [resources, setResources] = useState<Resource[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [disconnecting, setDisconnecting] = useState<Integration | null>(null)
 
   const reload = useCallback(async () => {
-    if (!clientId) return
     const [i, r] = await Promise.all([
       api<Integration[]>(`/integrations?clientId=${clientId}`),
       api<Resource[]>(`/integrations/resources?clientId=${clientId}`),
     ])
-    if (shown.current !== clientId) return
-    const error = 'error' in i ? i.error : 'error' in r ? r.error : null
-    setIntegrations('data' in i && !error ? i.data : [])
-    setResources('data' in r && !error ? r.data : [])
-    if (error) setNotice({ ok: false, text: error })
+    if ('error' in i || 'error' in r) {
+      setError('error' in i ? i.error : 'error' in r ? r.error : null)
+      setIntegrations([])
+      setResources([])
+      return
+    }
+    setIntegrations(i.data)
+    setResources(r.data)
   }, [clientId])
 
   useEffect(() => {
     reload()
   }, [reload])
 
-  /** Une action, puis la liste à jour ; en cas d'erreur, le message de l'API. */
+  /** Une action, puis les listes à jour ; en cas d'erreur, le message de l'API. */
   async function act(path: string, init: RequestInit, success: string) {
+    setBusy(true)
     const result = await api(path, init)
-    setNotice('error' in result ? { ok: false, text: result.error } : { ok: true, text: success })
+    if ('error' in result) setError(result.error)
+    else {
+      setError(null)
+      onSuccess(success)
+    }
     await reload()
+    setBusy(false)
   }
 
-  const siteDomain = (siteId: number) => client?.sites.find((s) => s.id === siteId)?.domain ?? `Site ${siteId}`
-
-  function state(resource: Resource) {
-    if (resource.attached_elsewhere) return <span className="rs-tag">Rattachée à un autre Client</span>
-    const site = resource.site_id ? `Rattachée à ${siteDomain(resource.site_id)}` : 'Libre'
-    return (
-      <>
-        <span className={resource.site_id ? 'rs-tag rs-tag-ok' : 'rs-tag'}>{site}</span>
-        {!resource.accessible && <span className="rs-tag rs-tag-warn">À reconnecter</span>}
-      </>
-    )
-  }
+  const domainOf = (siteId: number) => clientSites.find((s) => s.id === siteId)?.domain ?? `Site ${siteId}`
+  // un Utilisateur client ne déconnecte que ses propres comptes ; l'agence, tous
+  const canDisconnect = (i: Integration) => user.type === 'AGENCY' || i.created_by.email === user.email
 
   return (
-    <main className="rs">
-      <a href="/" className="rs-back">
-        ← Accueil
-      </a>
-      <h1>Réseaux sociaux</h1>
+    <>
+      {error && <Notice>{error}</Notice>}
 
-      {notice?.text && <p className={notice.ok ? 'rs-notice rs-notice-ok' : 'rs-notice rs-notice-error'}>{notice.text}</p>}
-
-      {clients === null && <p className="rs-muted">Chargement…</p>}
-      {clients?.length === 0 && <p className="rs-muted">Vous n'êtes rattaché à aucun Client.</p>}
-      {clients && clients.length > 1 && (
-        <label className="rs-client">
-          Client
-          <select value={clientId ?? ''} onChange={(e) => setParams({ clientId: e.target.value })}>
-            <option value="" disabled>
-              Choisir un Client…
-            </option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      {client && (
-        <>
-          <section className="rs-card">
-            <div className="rs-card-head">
-              <h2>Comptes Meta connectés · {client.name}</h2>
-              <button
-                type="button"
-                className="rs-primary"
-                // navigation complète : l'API redirige vers Meta, qui revient sur cette page
-                onClick={() => (window.location.href = `${API}/integrations/oauth/connect?clientId=${client.id}`)}
-              >
-                Connecter un compte Meta
-              </button>
-            </div>
-            {integrations.length === 0 ? (
-              <p className="rs-muted">Aucun compte Meta connecté pour ce Client.</p>
-            ) : (
-              <ul className="rs-list">
-                {integrations.map((i) => (
-                  <li key={i.id}>
-                    <span>
-                      <strong>{i.created_by.name ?? i.created_by.email}</strong>
-                      <span className="rs-muted"> · {i.resources.length} ressource(s)</span>
-                    </span>
-                    <span className={i.status === 'ACTIVE' ? 'rs-tag rs-tag-ok' : 'rs-tag rs-tag-warn'}>{STATUSES[i.status]}</span>
-                    <span className="rs-actions">
-                      <button type="button" onClick={() => act(`/integrations/${i.id}/resources/sync`, { method: 'POST' }, 'Liste des pages mise à jour.')}>
-                        Actualiser
-                      </button>
-                      <button
-                        type="button"
-                        className="rs-danger"
-                        onClick={() =>
-                          confirm('Déconnecter ce compte Meta ?') && act(`/integrations/${i.id}`, { method: 'DELETE' }, 'Compte Meta déconnecté.')
-                        }
-                      >
+      <section className={cardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <div>
+            <h2 className="section-title m-0">Comptes Meta</h2>
+            <p className="m-0 text-[13px] text-muted">Les accès Facebook et Instagram donnés au Manager Digital pour {site.clientName}.</p>
+          </div>
+          <button
+            type="button"
+            className={btnPrimary}
+            // navigation complète : l'API redirige vers Meta, qui revient sur cette page
+            onClick={() => (window.location.href = `${API}/integrations/oauth/connect?clientId=${clientId}`)}
+          >
+            <Icon d="M12 5v14M5 12h14" size={16} />
+            Connecter un compte Meta
+          </button>
+        </div>
+        {integrations === null ? (
+          <div className="m-5 h-16 animate-pulse rounded-lg bg-line-soft" />
+        ) : integrations.length === 0 ? (
+          <p className="m-0 px-5 py-8 text-center text-muted">Aucun compte Meta connecté pour ce Client.</p>
+        ) : (
+          <ul className="m-0 list-none p-0">
+            {integrations.map((i) => {
+              const who = i.created_by.name ?? i.created_by.email
+              return (
+                <li key={i.id} className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3.5 last:border-b-0">
+                  <Avatar name={who} round />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{who}</div>
+                    <div className="text-[13px] text-muted">{i.resources.length} {i.resources.length > 1 ? 'pages et comptes' : 'page ou compte'}</div>
+                  </div>
+                  <Pill tone={STATUSES[i.status].tone}>{STATUSES[i.status].label}</Pill>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={`${btnSecondary} ${btnSmall}`}
+                      onClick={() => act(`/integrations/${i.id}/resources/sync`, { method: 'POST' }, 'Liste des pages mise à jour.')}
+                    >
+                      Actualiser
+                    </button>
+                    {canDisconnect(i) && (
+                      <button type="button" disabled={busy} className={`${btnDanger} ${btnSmall}`} onClick={() => setDisconnecting(i)}>
                         Déconnecter
                       </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
 
-          <section className="rs-card">
-            <h2>Pages et comptes</h2>
-            {resources.length === 0 ? (
-              <p className="rs-muted">Connectez un compte Meta pour voir ses pages et comptes.</p>
-            ) : (
-              <table className="rs-table">
-                <tbody>
-                  {resources.map((r) => (
-                    <tr key={r.id}>
-                      <td className="rs-muted">{RESOURCE_TYPES[r.type]}</td>
-                      <td>
-                        <strong>{r.name}</strong>
-                      </td>
-                      <td>{state(r)}</td>
-                      <td>
-                        {r.attached_elsewhere ? null : r.site_id ? (
-                          <button type="button" onClick={() => act(`/integrations/resources/${r.id}`, json('PATCH', { siteId: null }), `${r.name} détachée.`)}>
-                            Détacher
-                          </button>
-                        ) : (
-                          <select
-                            value=""
-                            onChange={(e) =>
-                              act(`/integrations/resources/${r.id}`, json('PATCH', { siteId: Number(e.target.value) }), `${r.name} rattachée.`)
-                            }
-                          >
-                            <option value="" disabled>
-                              Rattacher à…
+      <section className={cardClass}>
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="section-title m-0">Pages et comptes</h2>
+          <p className="m-0 text-[13px] text-muted">Rattachez chaque page à un site : ses actualités pourront y être diffusées.</p>
+        </div>
+        {resources === null ? (
+          <div className="m-5 h-24 animate-pulse rounded-lg bg-line-soft" />
+        ) : resources.length === 0 ? (
+          <p className="m-0 px-5 py-8 text-center text-muted">Connectez un compte Meta pour voir ses pages et comptes.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse">
+              <thead>
+                <tr>
+                  <th className={thClass}>Réseau</th>
+                  <th className={thClass}>Nom</th>
+                  <th className={thClass}>Site</th>
+                  <th className={thClass}>État</th>
+                  <th className={`${thClass} text-right`}>
+                    <span className="sr-only">Action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {resources.map((r) => (
+                  <tr key={r.id}>
+                    <td className={tdClass}>
+                      <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${NETWORKS[r.type].className}`}>
+                        {NETWORKS[r.type].label}
+                      </span>
+                    </td>
+                    <td className={`${tdClass} font-medium`}>{r.name}</td>
+                    <td className={tdClass}>
+                      {r.attached_elsewhere ? (
+                        <Pill>Autre Client</Pill>
+                      ) : r.site_id ? (
+                        <Pill tone="primary">{domainOf(r.site_id)}</Pill>
+                      ) : (
+                        <span className="text-muted">Non rattachée</span>
+                      )}
+                    </td>
+                    <td className={tdClass}>
+                      {r.accessible ? <Pill tone="success">Active</Pill> : <Pill tone="danger">À reconnecter</Pill>}
+                    </td>
+                    <td className={`${tdClass} text-right`}>
+                      {r.attached_elsewhere ? null : r.site_id ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={`${btnSecondary} ${btnSmall}`}
+                          onClick={() => act(`/integrations/resources/${r.id}`, sendJson('PATCH', { siteId: null }), `${r.name} détachée.`)}
+                        >
+                          Détacher
+                        </button>
+                      ) : (
+                        <select
+                          aria-label={`Rattacher ${r.name} à un site`}
+                          value=""
+                          disabled={busy}
+                          className={`${inputClass} !min-h-9 !w-auto`}
+                          onChange={(e) =>
+                            act(`/integrations/resources/${r.id}`, sendJson('PATCH', { siteId: Number(e.target.value) }), `${r.name} rattachée.`)
+                          }
+                        >
+                          <option value="" disabled>
+                            Rattacher à…
+                          </option>
+                          {clientSites.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.domain}
                             </option>
-                            {client.sites.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.domain}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-        </>
+                          ))}
+                        </select>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {disconnecting && (
+        <Panel
+          center
+          title="Déconnecter le compte Meta"
+          onClose={() => setDisconnecting(null)}
+          footer={
+            <>
+              <button type="button" className={btnSecondary} onClick={() => setDisconnecting(null)}>
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={btnDanger}
+                onClick={async () => {
+                  const target = disconnecting
+                  setDisconnecting(null)
+                  await act(`/integrations/${target.id}`, { method: 'DELETE' }, 'Compte Meta déconnecté.')
+                }}
+              >
+                Déconnecter
+              </button>
+            </>
+          }
+        >
+          <p className="m-0 text-nav">
+            Déconnecter le compte de {disconnecting.created_by.name ?? disconnecting.created_by.email} ? Les pages et comptes que seul ce compte
+            atteignait ne pourront plus recevoir de publications, jusqu'à une nouvelle connexion.
+          </p>
+        </Panel>
       )}
-    </main>
+    </>
   )
 }

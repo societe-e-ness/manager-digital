@@ -7,7 +7,7 @@ type Client = { id: number; name: string; sites: { id: number; domain: string }[
 /** Un Site et son Client : le contexte de toute la page. */
 export type Site = { id: number; domain: string; clientId: number; clientName: string }
 /** Ce que le shell passe à la page affichée (useShell). `sites` vaut null tant qu'ils chargent. */
-export type ShellContext = { user: User; sites: Site[] | null; site: Site | null }
+export type ShellContext = { user: User; sites: Site[] | null; site: Site | null; chooseSite: (id: number) => void }
 
 export const useShell = () => useOutletContext<ShellContext>()
 
@@ -76,12 +76,11 @@ export function Layout() {
   }
 
   const site = sites?.find((s) => s.id === siteId) ?? sites?.[0] ?? null
-  const socialLink = `/reseaux-sociaux${site ? `?clientId=${site.clientId}` : ''}`
 
   return (
     <div className="min-h-screen font-sans text-[14px] leading-[1.45] text-ink md:flex">
       {/* en dessous de 768 px : barre du haut et menu plein écran */}
-      <header className="flex h-14 items-center justify-between border-b border-line bg-white px-4 md:hidden">
+      <header className="flex h-14 items-center justify-between bg-side px-4 md:hidden">
         <Brand />
         <button
           type="button"
@@ -96,7 +95,7 @@ export function Layout() {
 
       <nav
         aria-label="Navigation principale"
-        className={`${menuOpen ? 'flex' : 'hidden'} fixed inset-0 z-20 flex-col gap-5 overflow-y-auto bg-white px-3.5 py-5 md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:border-r md:border-line`}
+        className={`${menuOpen ? 'flex' : 'hidden'} fixed inset-0 z-20 flex-col gap-5 overflow-y-auto bg-side px-3.5 py-5 md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0`}
       >
         <div className="flex items-center justify-between">
           <Brand />
@@ -111,7 +110,7 @@ export function Layout() {
           <NavItem to="/" end icon={ICONS.dashboard}>
             Tableau de bord
           </NavItem>
-          <ModuleItem feature="social" to={socialLink} icon={ICONS.social}>
+          <ModuleItem feature="social" to="/reseaux-sociaux" icon={ICONS.social}>
             Réseaux sociaux
           </ModuleItem>
           <ModuleItem feature="reviews" icon={ICONS.reviews}>
@@ -133,13 +132,13 @@ export function Layout() {
           </NavGroup>
         )}
 
-        <div className="mt-auto flex items-center gap-2.5 border-t border-line px-1.5 pt-3.5">
-          <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#dce4f7] text-[13px] font-semibold text-primary-strong">
+        <div className="mt-auto flex items-center gap-2.5 border-t border-side-line px-1.5 pt-3.5">
+          <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-lime text-[13px] font-semibold text-ink">
             {initials(user.name ?? user.email)}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] font-semibold">{user.name ?? user.email}</div>
-            <div className="truncate text-xs text-muted">{user.type === 'AGENCY' ? 'Agence' : (site?.clientName ?? 'Client')}</div>
+            <div className="truncate text-[13px] font-semibold text-white">{user.name ?? user.email}</div>
+            <div className="truncate text-xs text-side-muted">{user.type === 'AGENCY' ? 'Agence' : (site?.clientName ?? 'Client')}</div>
           </div>
           <button type="button" aria-label="Se déconnecter" onClick={logout} className={iconButton}>
             <Icon d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
@@ -148,41 +147,41 @@ export function Layout() {
       </nav>
 
       <div className="min-w-0 flex-1">
-        <Outlet context={{ user, sites, site } satisfies ShellContext} />
+        <Outlet context={{ user, sites, site, chooseSite } satisfies ShellContext} />
       </div>
     </div>
   )
 }
 
 const iconButton =
-  'flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-muted hover:bg-page hover:text-ink'
+  'flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-side-muted hover:bg-side-surface hover:text-white'
 
 function Brand() {
   return (
     <div className="flex items-center gap-2.5 px-1.5">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[13px] font-bold text-white">MD</div>
-      <div className="text-[15px] font-bold">Manager Digital</div>
+      <img src="/logo.svg" alt="" className="h-8 w-8" />
+      <div className="text-base font-bold text-white">Manager Digital</div>
     </div>
   )
 }
 
 /** Le Site courant ; un <select> natif invisible par-dessus quand il y a le choix (clavier et mobile gratuits). */
 function SitePicker({ sites, site, onChange }: { sites: Site[] | null; site: Site | null; onChange: (id: number) => void }) {
-  if (sites === null) return <div className="h-[52px] animate-pulse rounded-[10px] bg-page" />
-  if (!site) return <div className="rounded-[10px] border border-line px-3 py-2.5 text-muted">Aucun site</div>
+  if (sites === null) return <div className="h-[52px] animate-pulse rounded-[10px] bg-side-surface" />
+  if (!site) return <div className="rounded-[10px] border border-side-line px-3 py-2.5 text-side-muted">Aucun site</div>
   const choice = sites.length > 1
   return (
-    <div className="relative flex min-h-[52px] w-full items-center gap-2.5 rounded-[10px] border border-line bg-[#f9fafb] px-3 py-2.5 focus-within:ring-2 focus-within:ring-primary">
-      <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-primary-soft text-xs font-semibold uppercase text-primary-strong">
+    <div className="relative flex min-h-[52px] w-full items-center gap-2.5 rounded-[10px] border border-side-line bg-side-surface px-3 py-2.5 focus-within:ring-2 focus-within:ring-lime">
+      <div className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-md bg-side-line text-xs font-semibold uppercase text-side-text">
         {site.domain.charAt(0)}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-semibold">{site.clientName}</div>
-        <div className="truncate text-xs text-muted">{site.domain}</div>
+        <div className="truncate font-semibold text-white">{site.clientName}</div>
+        <div className="truncate text-xs text-side-muted">{site.domain}</div>
       </div>
       {choice && (
         <>
-          <Icon d="M7 10l5 5 5-5" size={16} className="text-muted" />
+          <Icon d="M7 10l5 5 5-5" size={16} className="text-[#bdbdb4]" />
           <select
             aria-label="Changer de site"
             value={site.id}
@@ -204,7 +203,7 @@ function SitePicker({ sites, site, onChange }: { sites: Site[] | null; site: Sit
 function NavGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[.06em] text-muted">{title}</div>
+      <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[.06em] text-side-muted">{title}</div>
       {children}
     </div>
   )
@@ -218,7 +217,7 @@ function NavItem({ to, end, icon, children }: { to: string; end?: boolean; icon:
       to={to}
       end={end}
       className={({ isActive }) =>
-        `${navRow} ${isActive ? 'bg-primary-soft font-semibold text-primary-strong' : 'text-nav hover:bg-page hover:text-ink'}`
+        `${navRow} ${isActive ? 'bg-lime font-bold text-ink' : 'text-side-text hover:bg-side-surface hover:text-white'}`
       }
     >
       <Icon d={icon} />
@@ -238,7 +237,7 @@ function ModuleItem({ feature, to, icon, children }: { feature: Feature; to?: st
       </NavItem>
     )
   return (
-    <div className={`${navRow} text-muted`}>
+    <div className={`${navRow} text-side-muted`}>
       <Icon d={icon} />
       {children}
       <span className="ml-auto text-[11px]">Bientôt</span>

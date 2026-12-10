@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Les tickets vivent dans les GitHub Issues de societe-e-ness/manager-digital, ajoutés au Project n° 1 « Projet Manager Digital ». See `docs/agents/issue-tracker.md`.
+Une seule GitHub Issue par spec (societe-e-ness/manager-digital, ajoutée au Project n° 1 « Projet Manager Digital »), jamais une par ticket : les tickets restent en local dans `.scratch/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

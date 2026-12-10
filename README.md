@@ -9,8 +9,9 @@ manager-digital/
 ├── package.json   workspaces, scripts communs, overrides npm
 ├── server/        API backend
 ├── client/        Front web
-└── README.md
-└── GLOSSARY.md   Termes canoniques utilisés pour les entités de l'app.
+├── README.md
+├── GLOSSARY.md    Termes canoniques utilisés pour les entités de l'app.
+└── WORKFLOW.md    Intégration d'une feature, du cadrage au merge.
 ```
 
 ### Commandes (depuis la racine)
@@ -106,3 +107,26 @@ Le back est **Feature Driven** : ce sont les fonctionnalités que l'API sert en 
 ### Architecture front-end
 
 `// non définie !`
+
+### CI/CD
+
+#### Avant de contribuer
+
+- **[GLOSSARY.md](GLOSSARY.md)** : le vocabulaire du métier (Client, Site, Fonctionnalité, Pack, Ressource, Actualité…), avec les synonymes à éviter. Le code, les specs, les tickets et l'interface emploient ces termes et pas d'autres. À lire avant d'écrire une spec ou de nommer une entité, une route ou une table. Un terme manque ou change de sens ? On met d'abord le glossaire à jour.
+- **[WORKFLOW.md](WORKFLOW.md)** : comment une feature passe de l'idée à `main`, c'est-à-dire cadrage, spec, tickets, développement en TDD, PR, relecture, merge. Il indique aussi quels fichiers, skills et outils GitHub sont utilisés à chaque étape. À suivre pour toute nouvelle feature.
+
+#### Intégration continue
+
+`.github/workflows/ci.yml` tourne sur chaque pull request et chaque commit de `main`, sur une machine jetable, sans aucun secret ni accès aux bases réelles :
+
+| Job                   | Vérifie                                                                  |
+| --------------------- | ------------------------------------------------------------------------ |
+| Typage et build       | Schéma Prisma valide, `typecheck` et `build` des deux workspaces         |
+| Tests                 | Tests unitaires et tests HTTP (e2e) du serveur, sur un Postgres 16 vide  |
+| Audit des dépendances | Aucune faille de niveau `high` dans les dépendances de production        |
+
+Dependabot (`.github/dependabot.yml`) ouvre chaque mois une PR groupée pour les versions mineures et correctifs, une PR par version majeure, et une pour les actions de la CI.
+
+#### Déploiement
+
+Vercel (`vercel.json`) sert le front et l'API sur le même domaine, l'API sous `/api`. La production n'est jamais mise à jour automatiquement (le déploiement automatique de `main` est désactivé) : elle se fait à la main, depuis l'interface Vercel, en choisissant le commit de `main` à publier.

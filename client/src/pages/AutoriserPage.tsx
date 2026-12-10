@@ -92,7 +92,7 @@ export function AutoriserPage() {
             <label
               key={site.id}
               className={`flex cursor-pointer items-center gap-2.5 rounded-[10px] border p-3 ${
-                siteId === site.id ? 'border-primary bg-[#f4f7fe]' : 'border-line hover:bg-page'
+                siteId === site.id ? 'border-primary bg-lime-soft' : 'border-line hover:bg-page'
               }`}
             >
               <input type="radio" name="site" className="h-4 w-4 accent-primary" checked={siteId === site.id} onChange={() => setSiteId(site.id)} />

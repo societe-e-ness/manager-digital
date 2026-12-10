@@ -157,7 +157,7 @@ export function AgencePage() {
 
       <section className={cardClass}>
         <div className="border-b border-line px-5 py-4">
-          <h2 className="m-0 text-[15px] font-semibold">Équipe agence</h2>
+          <h2 className="section-title m-0">Équipe agence</h2>
           <div className="text-[13px] text-muted">Un collègue invité a toutes les Fonctionnalités, sur tous les sites et tous les clients.</div>
         </div>
         <div className="overflow-x-auto">

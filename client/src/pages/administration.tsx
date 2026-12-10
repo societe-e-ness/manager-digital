@@ -117,7 +117,7 @@ export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : 
 // --- Classes communes ---------------------------------------------------------
 
 export const pageClass = "flex max-w-[1240px] flex-col gap-5 px-4 pb-12 pt-7 md:px-9";
-export const cardClass = "rounded-xl border border-line bg-white";
+export const cardClass = "rounded-[18px] border border-line bg-white";
 const button =
   "inline-flex cursor-pointer items-center justify-center gap-2 rounded-[10px] font-sans no-underline disabled:cursor-not-allowed disabled:opacity-50";
 export const btnPrimary = `${button} min-h-11 border-0 bg-primary px-[18px] text-[14px] font-semibold text-white hover:bg-primary-strong`;
@@ -139,7 +139,7 @@ export const DOTS = "M5 12h.01M12 12h.01M19 12h.01"; // « ⋯ » (trait épais)
 export function AdminHeader({ action, clientCount }: { action?: ReactNode; clientCount?: number }) {
   const tab = ({ isActive }: { isActive: boolean }) =>
     `-mb-px flex min-h-11 items-center gap-1.5 border-b-2 py-2.5 no-underline ${
-      isActive ? "border-primary font-semibold text-primary-strong" : "border-transparent text-muted hover:text-ink"
+      isActive ? "border-primary font-semibold text-ink" : "border-transparent text-muted hover:text-ink"
     }`;
   return (
     <>
@@ -170,7 +170,7 @@ export function Notice({ tone = "error", children }: { tone?: "error" | "ok"; ch
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`rounded-[10px] border px-4 py-3 ${
+      className={`rounded-[18px] border px-4 py-3 ${
         tone === "error" ? "border-danger-line bg-danger-soft text-danger-strong" : "border-transparent bg-success-soft text-success"
       }`}
     >
@@ -199,7 +199,7 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
 
 const PILLS = {
   neutral: "bg-line-soft text-nav",
-  primary: "bg-primary-soft text-primary-strong",
+  primary: "bg-lime-soft text-olive",
   success: "bg-success-soft text-success",
   danger: "bg-danger-soft text-danger",
 };
@@ -213,7 +213,7 @@ export function Avatar({ name, round }: { name: string; round?: boolean }) {
   return (
     <div
       className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center text-xs font-semibold ${
-        round ? "rounded-full bg-line-soft text-nav" : "rounded-lg bg-primary-soft text-primary-strong"
+        round ? "rounded-full bg-line-soft text-nav" : "rounded-lg bg-lime-soft text-olive"
       }`}
     >
       {initials(name)}
@@ -282,7 +282,7 @@ export function Panel(props: { title: ReactNode; onClose: () => void; children: 
       }}
       className={`flex-col border-0 bg-white p-0 font-sans text-[14px] leading-[1.45] text-ink backdrop:bg-[rgb(16_24_40/0.35)] open:flex ${
         props.center
-          ? "m-auto max-h-[calc(100dvh-2rem)] w-[min(480px,calc(100vw-2rem))] rounded-xl"
+          ? "m-auto max-h-[calc(100dvh-2rem)] w-[min(480px,calc(100vw-2rem))] rounded-[18px]"
           : "my-0 ml-auto mr-0 h-dvh max-h-none w-[460px] max-w-full border-l border-line"
       }`}
     >

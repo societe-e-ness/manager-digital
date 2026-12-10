@@ -23,9 +23,9 @@ const UNREACHABLE = 'Manager Digital injoignable : réessayez dans un instant.'
 export function AuthCard({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-10 font-sans text-[14px] leading-[1.45] text-ink">
-      <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-xl border border-line bg-white px-7 py-8 shadow-[0_1px_2px_rgb(16_24_40/0.04)]">
+      <div className="flex w-full max-w-[420px] flex-col gap-5 rounded-[18px] border border-line bg-white px-7 py-8">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-[13px] font-bold text-white">MD</div>
+          <img src="/logo.svg" alt="" className="h-8 w-8" />
           <div className="text-[15px] font-bold">Manager Digital</div>
         </div>
         <div>
