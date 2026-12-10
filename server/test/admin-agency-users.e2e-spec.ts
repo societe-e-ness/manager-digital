@@ -50,6 +50,7 @@ describe("Administration : équipe agence (HTTP)", () => {
       name: "Bob",
       sso_linked: false,
       has_logged_in: false,
+      disabled_at: null,
     });
     expect(magicLinks(app).sent.at(-1)).toMatchObject({ email: "bob@agence.fr", link: body.link });
 
@@ -77,8 +78,8 @@ describe("Administration : équipe agence (HTTP)", () => {
     const res = await alice.get("/admin/agency-users").expect(200);
 
     expect(res.body).toEqual([
-      { id: expect.any(Number), email: "alice@agence.fr", name: "Alice", sso_linked: false, has_logged_in: true },
-      { id: expect.any(Number), email: "zoe@agence.fr", name: "Zoé", sso_linked: true, has_logged_in: false },
+      { id: expect.any(Number), email: "alice@agence.fr", name: "Alice", sso_linked: false, has_logged_in: true, disabled_at: null },
+      { id: expect.any(Number), email: "zoe@agence.fr", name: "Zoé", sso_linked: true, has_logged_in: false, disabled_at: null },
     ]);
   });
 

@@ -172,10 +172,13 @@ export class PluginAuthService {
     if (stored.redirect_uri !== redirect_uri || stored.code_challenge !== challenge) throw invalidGrant();
 
     // une autorisation par personne et par Site : la précédente est révoquée. Le verrou sur la
-    // personne empêche deux échanges simultanés de laisser deux autorisations actives.
+    // personne empêche deux échanges simultanés de laisser deux autorisations actives, et attend
+    // une désactivation en cours : une personne désactivée n'obtient pas de jeton.
     const accessToken = newToken();
     await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT 1 FROM "users" WHERE "id" = ${stored.user_id} FOR UPDATE`;
+      const [{ disabled }] = await tx.$queryRaw<{ disabled: boolean }[]>`
+        SELECT "disabled_at" IS NOT NULL AS "disabled" FROM "users" WHERE "id" = ${stored.user_id} FOR UPDATE`;
+      if (disabled) throw invalidGrant();
       await tx.pluginAuthorization.updateMany({
         where: { user_id: stored.user_id, site_id: stored.site_id, revoked_at: null },
         data: { revoked_at: now },
@@ -190,15 +193,15 @@ export class PluginAuthService {
   // --- Jetons ---------------------------------------------------------------
 
   /**
-   * La personne et le Site d'un jeton, ou null s'il est inconnu, révoqué, ou si la personne
-   * n'appartient plus au Client du Site.
+   * La personne et le Site d'un jeton, ou null s'il est inconnu, révoqué, si la personne est
+   * désactivée ou n'appartient plus au Client du Site.
    */
   async resolveToken(token: string): Promise<PluginPrincipal | null> {
     const grant = await this.db.pluginAuthorization.findUnique({
       where: { token_hash: sha256(token) },
       include: { user: true, site: { select: { client_id: true } } },
     });
-    if (!grant || grant.revoked_at) return null;
+    if (!grant || grant.revoked_at || grant.user.disabled_at) return null;
 
     const { id, email, name, type } = grant.user;
     const user = { id, email, name, type };

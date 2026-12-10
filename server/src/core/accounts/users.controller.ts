@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, Res, UseGuards } from "@nestjs/common";
 import type { Response } from "express";
+import type { AuthenticatedUser } from "../auth/auth.service";
+import { CurrentUser } from "../auth/session.guard";
 import { AgencyGuard } from "../authorization/agency.guard";
 import { UsersService } from "./users.service";
 
@@ -10,7 +12,7 @@ import { UsersService } from "./users.service";
  *          envoyé par e-mail (`email_sent` faux si l'envoi a échoué ; le lien reste à copier en dépannage) ;
  *          200 { user, link, email_sent } : Utilisateur client existant rattaché ; `link` vaut null et
  *          `email_sent` faux, sauf s'il n'avait plus aucun Client (e-mail d'invitation) ;
- *          409 `user-already-in-client` / `user-is-agency`, 400 `user-invalid-request`, 404 `client-not-found`
+ *          409 `user-already-in-client` / `user-is-agency` / `user-disabled`, 400 `user-invalid-request`, 404 `client-not-found`
  *   PUT  /admin/users/:id/sites/:siteId/features { features: ["social.publish", …] }
  *        → 200 { site_id, features } : les surcharges ADD de l'Utilisateur sur ce Site, remplacées ;
  *          400 `user-invalid-request` (Fonctionnalité non ouverte sur le Site, sauf surcharge déjà accordée), 409 `user-is-agency`,
@@ -20,9 +22,15 @@ import { UsersService } from "./users.service";
  *          404 `client-not-found` / `user-not-found` / `user-not-in-client`
  *   POST /admin/users/:id/magic-link
  *        → 200 { link, email_sent } : un lien magique de connexion (Utilisateur client ou agence), envoyé par
- *          e-mail ; 404 `user-not-found`
+ *          e-mail ; 409 `user-disabled`, 404 `user-not-found`
+ *   POST /admin/users/:id/disable
+ *        → 200 user : Utilisateur désactivé (`disabled_at`), pour tous ses Clients : ses sessions et ses jetons du
+ *          Plugin WP sont révoqués, ses liens expirent ; ses rattachements et ses droits restent ;
+ *          409 `user-is-self`, 404 `user-not-found`
+ *   POST /admin/users/:id/enable
+ *        → 200 user : Utilisateur réactivé (`disabled_at` null) ; 404 `user-not-found`
  *   GET  /admin/agency-users
- *        → 200 [{ id, email, name, sso_linked, has_logged_in }] : l'équipe agence, triée par nom
+ *        → 200 [{ id, email, name, sso_linked, has_logged_in, disabled_at }] : l'équipe agence, triée par nom
  *   POST /admin/agency-users { email, name }
  *        → 201 { user, link, email_sent } : Utilisateur agence créé avec toutes les Fonctionnalités, lien de
  *          première connexion envoyé par e-mail ;
@@ -63,6 +71,18 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   sendMagicLink(@Param("id", ParseIntPipe) id: number) {
     return this.users.sendMagicLink(id);
+  }
+
+  @Post("users/:id/disable")
+  @HttpCode(HttpStatus.OK)
+  disableUser(@CurrentUser() actor: AuthenticatedUser, @Param("id", ParseIntPipe) id: number) {
+    return this.users.disableUser(actor.id, id);
+  }
+
+  @Post("users/:id/enable")
+  @HttpCode(HttpStatus.OK)
+  enableUser(@Param("id", ParseIntPipe) id: number) {
+    return this.users.enableUser(id);
   }
 
   @Get("agency-users")

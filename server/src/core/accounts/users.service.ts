@@ -11,6 +11,7 @@ export const USER_VIEW = {
   email: true,
   name: true,
   sso_subject: true,
+  disabled_at: true,
   _count: { select: { sessions: true } },
 } as const;
 
@@ -18,10 +19,11 @@ type UserRow = Prisma.UserGetPayload<{ select: typeof USER_VIEW }>;
 
 /**
  * `sso_linked` : le compte auth.eness est relié (première connexion SSO passée) ;
- * `has_logged_in` : au moins une session ouverte, par lien magique ou SSO (les sessions ne sont pas purgées).
+ * `has_logged_in` : au moins une session ouverte, par lien magique ou SSO (les sessions ne sont pas purgées) ;
+ * `disabled_at` : désactivé par l'agence depuis cette date, null s'il est actif.
  */
-export function toUserView({ id, email, name, sso_subject, _count }: UserRow) {
-  return { id, email, name, sso_linked: sso_subject !== null, has_logged_in: _count.sessions > 0 };
+export function toUserView({ id, email, name, sso_subject, disabled_at, _count }: UserRow) {
+  return { id, email, name, sso_linked: sso_subject !== null, has_logged_in: _count.sessions > 0, disabled_at };
 }
 
 /** Une invitation saisie dans l'Administration, une fois nettoyée : e-mail en minuscules, nom requis. */
@@ -73,6 +75,7 @@ export class UsersService {
       if (existing.type === "AGENCY") {
         throw userIsAgency(`${existing.email} est un Utilisateur agence : il voit déjà tous les Clients`);
       }
+      if (existing.disabled_at) throw userDisabled(existing.email);
       try {
         await this.db.userClient.create({ data: { user_id: existing.id, client_id: clientId } });
       } catch (e) {
@@ -238,9 +241,44 @@ export class UsersService {
    * par e-mail, et à copier en dépannage.
    */
   async sendMagicLink(userId: number) {
-    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true } });
-    if (!user) throw userNotFound(userId);
+    const user = await this.findUser(userId);
+    if (user.disabled_at) throw userDisabled(user.email);
     return toSentLink(await this.auth.issueMagicLink(user, "resend"));
+  }
+
+  // --- Désactivation -------------------------------------------------------
+
+  /**
+   * Désactive un Utilisateur, client ou agence, pour tous ses Clients. Dans la même transaction :
+   * ses sessions et ses jetons du Plugin WP sont révoqués, ses liens magiques non utilisés expirent.
+   * Ses rattachements, ses droits et ses Intégrations restent : la réactivation lui rend tout.
+   * Déjà désactivé : rien ne change. Soi-même : 409 `user-is-self`.
+   */
+  async disableUser(actorId: number, userId: number) {
+    if (actorId === userId) throw userIsSelf();
+    await this.findUser(userId);
+    const now = new Date();
+    // l'UPDATE de l'Utilisateur en premier : il verrouille sa ligne, qu'un échange de code du Plugin WP
+    // attend (s'il était déjà désactivé, rien n'est verrouillé, mais l'échange le voit désactivé)
+    return this.db.$transaction(async (tx) => {
+      await tx.user.updateMany({ where: { id: userId, disabled_at: null }, data: { disabled_at: now } });
+      await tx.session.updateMany({ where: { user_id: userId, revoked_at: null }, data: { revoked_at: now } });
+      await tx.pluginAuthorization.updateMany({ where: { user_id: userId, revoked_at: null }, data: { revoked_at: now } });
+      await tx.loginToken.updateMany({ where: { user_id: userId, used_at: null, expires_at: { gt: now } }, data: { expires_at: now } });
+      return toUserView(await tx.user.findUniqueOrThrow({ where: { id: userId }, select: USER_VIEW }));
+    });
+  }
+
+  /** Réactive un Utilisateur : il peut de nouveau se connecter, et retrouve ses Clients et ses droits. */
+  async enableUser(userId: number) {
+    await this.findUser(userId);
+    return toUserView(await this.db.user.update({ where: { id: userId }, data: { disabled_at: null }, select: USER_VIEW }));
+  }
+
+  private async findUser(userId: number) {
+    const user = await this.db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, disabled_at: true } });
+    if (!user) throw userNotFound(userId);
+    return user;
   }
 
   /** Lit le corps d'une modification de droits : `features`, la liste des slugs cochés. */
@@ -281,6 +319,14 @@ function userEmailTaken(email: string) {
 
 function userIsAgency(detail: string) {
   return new ProblemException(HttpStatus.CONFLICT, "user-is-agency", "Utilisateur agence", detail);
+}
+
+function userDisabled(email: string) {
+  return new ProblemException(HttpStatus.CONFLICT, "user-disabled", "Utilisateur désactivé", `${email} est désactivé : le réactiver d'abord`);
+}
+
+function userIsSelf() {
+  return new ProblemException(HttpStatus.CONFLICT, "user-is-self", "Pas soi-même", "On ne peut pas désactiver son propre accès");
 }
 
 function invalidUser(detail: string) {
