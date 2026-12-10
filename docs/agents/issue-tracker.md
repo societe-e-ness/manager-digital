@@ -48,6 +48,12 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 - **A ticket is done**: set `**Status:** done` in its file, then tick its line in the spec's issue: `gh issue view <n> --json body --jq .body > body.md`, change `- [ ] NN:` into `- [x] NN:`, then `gh issue edit <n> --body-file body.md`.
 - **Every ticket is done**: comment on the spec's issue, close it, and set its Project Status to Terminé.
 
+## Pull requests
+
+- **One PR per feature branch.** Its body must contain `Closes #<spec issue>` (the spec's GitHub issue, never a ticket number). GitHub then links the PR to the issue: the Project workflow **Pull request linked to issue** moves the issue to **En relecture**, and on merge **Pull request merged** moves it to **Terminé**.
+- The `Closes` keyword only closes the issue when the PR targets the default branch (`main`). For a PR into another branch, close the issue by hand after the merge, as in **Close** above.
+- Find the spec issue from the spec file: the `Suivi : #<n>` link in its header.
+
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
