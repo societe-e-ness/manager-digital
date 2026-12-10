@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Dépendances npm du monorepo (racine, server et client : un seul
+  # package-lock.json). Une PR groupée par mois pour les mineures et
+  # correctifs, une PR par mise à jour majeure.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      mineures-et-correctifs:
+        update-types: ["minor", "patch"]
+
+  # Actions utilisées par la CI (.github/workflows).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
