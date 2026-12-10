@@ -23,7 +23,7 @@ export function getNavState(feature: Feature): 'active' | 'soon' | 'hidden' {
 
 const SITE_KEY = 'md.siteId' // dernier Site choisi, retrouvé au prochain passage
 
-/** Le shell des pages connectées : barre latérale (sélecteur de Site, navigation, utilisateur) et la page. */
+/** Le shell des pages connectées : barre latérale (sélecteur de Site, navigation, utilisateur) et la page. Sans session : /connexion. */
 export function Layout() {
   const location = useLocation()
   // undefined = vérification en cours, null = non connecté
@@ -70,8 +70,9 @@ export function Layout() {
 
   if (user === undefined) return <p className="p-8 font-sans text-muted">Vérification de la connexion…</p>
   if (user === null) {
-    if (location.pathname === '/') return <LoginCard />
-    return <Navigate to={`/connexion?returnTo=${encodeURIComponent(location.pathname + location.search)}`} replace />
+    // l'accueil n'a pas besoin de returnTo : la connexion y revient par défaut
+    const returnTo = location.pathname === '/' ? '' : `?returnTo=${encodeURIComponent(location.pathname + location.search)}`
+    return <Navigate to={`/connexion${returnTo}`} replace />
   }
 
   const site = sites?.find((s) => s.id === siteId) ?? sites?.[0] ?? null
@@ -266,27 +267,5 @@ export function Icon({ d, size = 18, className }: { d: string; size?: number; cl
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`shrink-0 ${className ?? ''}`}>
       <path d={d} />
     </svg>
-  )
-}
-
-/** Page d'accueil sans session : la carte de connexion d'origine (hors shell). */
-function LoginCard() {
-  return (
-    <main className="rs">
-      <h1>Manager Digital</h1>
-      <section className="rs-card">
-        <div className="rs-card-head">
-          <h2>Connexion</h2>
-          <button
-            type="button"
-            className="rs-primary"
-            // navigation complète (pas un fetch) : l'API redirige vers auth.eness, qui revient ici
-            onClick={() => (window.location.href = `${API}/auth/sso/login?returnTo=/`)}
-          >
-            Se connecter
-          </button>
-        </div>
-      </section>
-    </main>
   )
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { API } from '../api.ts'
+import { btnPrimary, btnSecondary, Notice } from './administration.tsx'
+import { AuthCard, Spinner } from './ConnexionPage.tsx'
 
 type Site = { id: number; domain: string; client: string }
 type Context = { client: string; redirectHost: string; sites: Site[] }
@@ -58,48 +60,58 @@ export function AutoriserPage() {
 
   if (error)
     return (
-      <main className="rs">
-        <h1>Autorisation du Plugin WP</h1>
-        <p className="rs-notice rs-notice-error">Autorisation impossible : {error}</p>
-      </main>
+      <AuthCard title="Autorisation du Plugin WP">
+        <Notice>Autorisation impossible : {error}</Notice>
+      </AuthCard>
     )
   if (!context)
     return (
-      <main className="rs">
-        <p className="rs-muted">Chargement…</p>
-      </main>
+      <AuthCard title="Autorisation du Plugin WP">
+        <div role="status" className="flex items-center gap-2.5 text-muted">
+          <Spinner />
+          Chargement de la demande…
+        </div>
+      </AuthCard>
     )
 
   return (
-    <main className="rs">
-      <h1>Autoriser le {context.client}</h1>
-      <section className="rs-card">
-        <p className="rs-muted">
-          Le {context.client} installé sur <strong>{context.redirectHost}</strong> demande à agir en votre nom sur ce Site.
-        </p>
-        {context.sites.length === 0 ? (
-          <p className="rs-notice rs-notice-error">Aucun de vos Sites ne correspond à {context.redirectHost}.</p>
-        ) : (
-          <ul className="rs-list">
-            {context.sites.map((site) => (
-              <li key={site.id}>
-                <label>
-                  <input type="radio" name="site" checked={siteId === site.id} onChange={() => setSiteId(site.id)} />{' '}
-                  {site.domain} <span className="rs-muted">· {site.client}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="rs-actions">
-          <button type="button" onClick={() => decide('deny')}>
-            Refuser
-          </button>
-          <button type="button" className="rs-primary" disabled={siteId === null} onClick={() => decide('allow')}>
-            Autoriser
-          </button>
-        </div>
-      </section>
-    </main>
+    <AuthCard
+      title={`Autoriser le ${context.client}`}
+      subtitle={
+        <>
+          Le {context.client} installé sur <strong className="text-ink">{context.redirectHost}</strong> demande à agir en votre nom sur ce site.
+        </>
+      }
+    >
+      {context.sites.length === 0 ? (
+        <Notice>Aucun de vos sites ne correspond à {context.redirectHost}.</Notice>
+      ) : (
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-2 text-[13px] font-medium">Site concerné</legend>
+          {context.sites.map((site) => (
+            <label
+              key={site.id}
+              className={`flex cursor-pointer items-center gap-2.5 rounded-[10px] border p-3 ${
+                siteId === site.id ? 'border-primary bg-[#f4f7fe]' : 'border-line hover:bg-page'
+              }`}
+            >
+              <input type="radio" name="site" className="h-4 w-4 accent-primary" checked={siteId === site.id} onChange={() => setSiteId(site.id)} />
+              <span className="min-w-0">
+                <span className="block font-medium">{site.domain}</span>
+                <span className="block text-xs text-muted">{site.client}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="flex flex-wrap justify-end gap-2.5">
+        <button type="button" className={btnSecondary} onClick={() => decide('deny')}>
+          Refuser
+        </button>
+        <button type="button" className={btnPrimary} disabled={siteId === null} onClick={() => decide('allow')}>
+          Autoriser
+        </button>
+      </div>
+    </AuthCard>
   )
 }
