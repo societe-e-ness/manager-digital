@@ -11,7 +11,7 @@ manager-digital/
 ├── client/        Front web
 ├── README.md
 ├── GLOSSARY.md    Termes canoniques utilisés pour les entités de l'app.
-└── WORKFLOW.md    Intégration d'une feature, du cadrage au merge.
+└── WORKFLOW.md    Intégration d'une feature, de l'issue au merge.
 ```
 
 ### Commandes (depuis la racine)
@@ -113,7 +113,7 @@ Le back est **Feature Driven** : ce sont les fonctionnalités que l'API sert en 
 #### Avant de contribuer
 
 - **[GLOSSARY.md](GLOSSARY.md)** : le vocabulaire du métier (Client, Site, Fonctionnalité, Pack, Ressource, Actualité…), avec les synonymes à éviter. Le code, les specs, les tickets et l'interface emploient ces termes et pas d'autres. À lire avant d'écrire une spec ou de nommer une entité, une route ou une table. Un terme manque ou change de sens ? On met d'abord le glossaire à jour.
-- **[WORKFLOW.md](WORKFLOW.md)** : comment une feature passe de l'idée à `main`, c'est-à-dire cadrage, spec, tickets, développement en TDD, PR, relecture, merge. Il indique aussi quels fichiers, skills et outils GitHub sont utilisés à chaque étape. À suivre pour toute nouvelle feature.
+- **[WORKFLOW.md](WORKFLOW.md)** : les sept étapes d'une feature, de l'issue à `main` (issue et branche liées, PR, relecture, squash and merge, nettoyage). À suivre pour toute nouvelle feature. La façon de faire avec les skills est dans [docs/workflow-skills.md](docs/workflow-skills.md).
 
 #### Intégration continue
 
