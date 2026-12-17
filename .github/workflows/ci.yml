@@ -89,6 +89,14 @@ jobs:
       - run: psql postgresql://ci:ci@127.0.0.1:5432/postgres -c 'CREATE DATABASE manager_digital'
       - run: npx prisma migrate deploy
         working-directory: server
+      # Les tests unitaires lisent la base de test (test/setup-unit.ts), qui ne
+      # reçoit sinon ses migrations qu'au lancement des e2e, après eux.
+      - name: Migrations de la base de test
+        run: npx prisma migrate deploy
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          DIRECT_URL: ${{ env.TEST_DATABASE_URL }}
       - run: npm test -w server
       - run: npm run test:e2e -w server
 
