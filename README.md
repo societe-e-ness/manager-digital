@@ -122,7 +122,7 @@ Le back est **Feature Driven** : ce sont les fonctionnalités que l'API sert en 
 | Job                   | Vérifie                                                                  |
 | --------------------- | ------------------------------------------------------------------------ |
 | Typage et build       | Schéma Prisma valide, `typecheck` et `build` des deux workspaces         |
-| Tests                 | Tests unitaires et tests HTTP (e2e) du serveur, sur un Postgres 16 vide  |
+| Tests                 | Tests unitaires et tests HTTP (e2e) du serveur, sur un Postgres 18 vide  |
 | Audit des dépendances | Aucune faille de niveau `high` dans les dépendances de production        |
 
 Dependabot (`.github/dependabot.yml`) ouvre chaque mois une PR groupée pour les versions mineures et correctifs, une PR par version majeure, et une pour les actions de la CI.
