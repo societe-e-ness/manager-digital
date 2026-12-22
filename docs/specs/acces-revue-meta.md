@@ -1,6 +1,6 @@
 # Spec : Accès de revue pour les testeurs Meta
 
-Vocabulaire : [GLOSSARY.md](../../GLOSSARY.md). Décisions structurantes : [ADR 0001](../adr/0001-sso-pour-tous-lien-magique-en-secours.md), [ADR 0003](../adr/0003-l-agence-cree-les-utilisateurs.md) (cette spec y ajoute une exception, voir Further Notes). Branche : `feature/acces-revue-meta`. Suivi : #<numéro de l'issue>.
+Vocabulaire : [GLOSSARY.md](../../GLOSSARY.md). Décisions structurantes : [ADR 0001](../adr/0001-sso-pour-tous-lien-magique-en-secours.md), [ADR 0003](../adr/0003-l-agence-cree-les-utilisateurs.md), [ADR 0004](../adr/0004-code-d-acces-pour-la-revue-meta.md). Branche : `feature/acces-revue-meta`. Suivi : #45.
 
 **Status:** ready-for-agent
 
@@ -87,7 +87,7 @@ L'agence active, le temps de la revue, un **code d'accès de revue**. C'est un c
 
 ## Further Notes
 
-- **Exception aux ADR 0001 et 0003.** Cette méthode de connexion n'est ni le SSO ni le lien magique. Elle ne crée aucun Utilisateur et n'ouvre qu'un Utilisateur créé par l'agence : l'ADR 0003 tient. Elle ajoute en revanche une troisième porte d'entrée, temporaire, que l'ADR 0001 n'envisage pas. Un court ADR 0004 doit l'acter.
+- **Exception aux ADR 0001 et 0003.** Cette méthode de connexion n'est ni le SSO ni le lien magique. Elle ne crée aucun Utilisateur et n'ouvre qu'un Utilisateur créé par l'agence : l'ADR 0003 tient. Elle ajoute en revanche une troisième porte d'entrée, temporaire, que l'ADR 0001 n'envisage pas. L'[ADR 0004](../adr/0004-code-d-acces-pour-la-revue-meta.md) l'acte.
 - **Notes de revue à donner à Meta** (brouillon) : l'URL de connexion avec `revue`, le code, puis le parcours :
   1. connexion par code ;
   2. connexion du compte Facebook du testeur ;
