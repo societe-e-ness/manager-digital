@@ -2,7 +2,10 @@ import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac } from "node:crypto";
 import type { Integration } from "../../generated/prisma/client";
-import { IntegrationsService, type ResourceInput } from "./integrations.service";
+import {
+  IntegrationsService,
+  type ResourceInput,
+} from "./integrations.service";
 
 const GRAPH_URL = "https://graph.facebook.com/v21.0";
 
@@ -19,13 +22,21 @@ export interface NetworkPost {
  * Les permissions Meta exigées pour publier sur une page Facebook, photos comprises (Graph API,
  * « Page Feed » et « Page Photos »). Demandées à la connexion, et vérifiées avant une Diffusion.
  */
-export const PAGE_PUBLISH_SCOPES = ["pages_manage_posts", "pages_read_engagement", "pages_show_list"];
+export const PAGE_PUBLISH_SCOPES = [
+  "pages_manage_posts",
+  "pages_read_engagement",
+  "pages_show_list",
+];
 
 /**
  * Les permissions Meta exigées pour publier sur un compte Instagram lié à une page, avec la connexion
  * Facebook (« Content Publishing »). Demandées à la connexion, et vérifiées avant une Diffusion.
  */
-export const INSTAGRAM_PUBLISH_SCOPES = ["instagram_basic", "instagram_content_publish", "pages_read_engagement"];
+export const INSTAGRAM_PUBLISH_SCOPES = [
+  "instagram_basic",
+  "instagram_content_publish",
+  "pages_read_engagement",
+];
 
 // un conteneur Instagram (image) est en général prêt tout de suite : on l'attend quelques secondes au plus
 const CONTAINER_READY_ATTEMPTS = 4;
@@ -60,7 +71,8 @@ export class MetaService {
 
   /** Étape 1 : l'URL vers laquelle on envoie le client pour donner son accord. */
   buildAuthorizationUrl(state: string) {
-    if (!this.config.get("META_ENABLED")) throw new Error("Meta est désactivé dans la configuration");
+    if (!this.config.get("META_ENABLED"))
+      throw new Error("Meta est désactivé dans la configuration");
 
     const params = new URLSearchParams({
       client_id: this.config.getOrThrow("META_APP_ID"),
@@ -68,7 +80,6 @@ export class MetaService {
       response_type: "code",
       scope: [
         "ads_read",
-        "business_management",
         ...PAGE_PUBLISH_SCOPES, // liste des pages, lecture de leurs statistiques, publication
         "pages_read_user_content", // lecture du contenu des pages
         "instagram_basic", // lecture des comptes Instagram et de leurs médias
@@ -84,7 +95,10 @@ export class MetaService {
    * Meta donne d'abord un jeton court (~1 h), qu'on échange contre un jeton de 60 jours.
    */
   async exchangeCode(code: string) {
-    const short = await this.tokenRequest({ code, redirect_uri: this.redirectUri });
+    const short = await this.tokenRequest({
+      code,
+      redirect_uri: this.redirectUri,
+    });
     return this.exchangeForLongLivedToken(short.access_token);
   }
 
@@ -108,12 +122,19 @@ export class MetaService {
   async refresh(integration: Integration) {
     const current = this.integrations.decrypt(integration.access_token);
     const fresh = await this.exchangeForLongLivedToken(current);
-    await this.integrations.saveToken(integration.id, fresh.accessToken, fresh.expiresAt);
+    await this.integrations.saveToken(
+      integration.id,
+      fresh.accessToken,
+      fresh.expiresAt,
+    );
     return fresh.accessToken;
   }
 
   private async exchangeForLongLivedToken(accessToken: string) {
-    const data = await this.tokenRequest({ grant_type: "fb_exchange_token", fb_exchange_token: accessToken });
+    const data = await this.tokenRequest({
+      grant_type: "fb_exchange_token",
+      fb_exchange_token: accessToken,
+    });
     const expiresIn = Number(data.expires_in ?? 60 * 24 * 3600); // 60 jours si Meta ne précise pas
     return {
       accessToken: data.access_token as string,
@@ -129,7 +150,8 @@ export class MetaService {
       client_secret: this.config.getOrThrow("META_APP_SECRET"),
     });
     const res = await fetch(`${GRAPH_URL}/oauth/access_token?${params}`);
-    if (!res.ok) throw new Error(`Échec OAuth Meta (${res.status}) : ${await res.text()}`);
+    if (!res.ok)
+      throw new Error(`Échec OAuth Meta (${res.status}) : ${await res.text()}`);
     return res.json();
   }
 
@@ -139,18 +161,29 @@ export class MetaService {
   // =========================================================================
 
   signState(payload: { clientId: number | null; userId: number }) {
-    const encoded = Buffer.from(JSON.stringify({ ...payload, expiresAt: Date.now() + STATE_TTL_MS })).toString("base64url");
+    const encoded = Buffer.from(
+      JSON.stringify({ ...payload, expiresAt: Date.now() + STATE_TTL_MS }),
+    ).toString("base64url");
     return `${encoded}.${this.hmac(encoded)}`;
   }
 
   /** Renvoie le contenu du state, ou lève s'il est forgé ou périmé. */
   verifyState(state: string | undefined) {
     const [encoded, signature] = (state ?? "").split(".");
-    if (!encoded || signature !== this.hmac(encoded)) throw new UnauthorizedException("State OAuth invalide");
+    if (!encoded || signature !== this.hmac(encoded))
+      throw new UnauthorizedException("State OAuth invalide");
 
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (parsed.expiresAt < Date.now()) throw new UnauthorizedException("State OAuth expiré, relancer la connexion");
-    return { clientId: parsed.clientId as number | null, userId: parsed.userId as number };
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    );
+    if (parsed.expiresAt < Date.now())
+      throw new UnauthorizedException(
+        "State OAuth expiré, relancer la connexion",
+      );
+    return {
+      clientId: parsed.clientId as number | null,
+      userId: parsed.userId as number,
+    };
   }
 
   private hmac(payload: string) {
@@ -168,33 +201,62 @@ export class MetaService {
    */
   async fetchResources(integration: Integration): Promise<ResourceInput[]> {
     // Liste complète : la synchronisation retire les liens vers ce qui n'est pas renvoyé.
-    const adAccounts = await this.graphList(integration, "/me/adaccounts", { fields: "id,name,currency", limit: "100" });
+    const adAccounts = await this.graphList(integration, "/me/adaccounts", {
+      fields: "id,name,currency",
+      limit: "100",
+    });
     const pages = await this.graphList(integration, "/me/accounts", {
-      fields: "id,name,access_token,category,instagram_business_account{id,username}",
+      fields:
+        "id,name,access_token,category,instagram_business_account{id,username}",
       limit: "100",
     });
 
     const resources: ResourceInput[] = [];
 
     for (const a of adAccounts) {
-      resources.push({ type: "AD_ACCOUNT", externalId: a.id, name: a.name ?? a.id, metadata: { currency: a.currency } });
+      resources.push({
+        type: "AD_ACCOUNT",
+        externalId: a.id,
+        name: a.name ?? a.id,
+        metadata: { currency: a.currency },
+      });
     }
     for (const p of pages) {
-      resources.push({ type: "FACEBOOK_PAGE", externalId: p.id, name: p.name, accessToken: p.access_token, metadata: { category: p.category } });
+      resources.push({
+        type: "FACEBOOK_PAGE",
+        externalId: p.id,
+        name: p.name,
+        accessToken: p.access_token,
+        metadata: { category: p.category },
+      });
       if (p.instagram_business_account) {
         const ig = p.instagram_business_account;
-        resources.push({ type: "INSTAGRAM_ACCOUNT", externalId: ig.id, name: ig.username ?? ig.id, parentExternalId: p.id });
+        resources.push({
+          type: "INSTAGRAM_ACCOUNT",
+          externalId: ig.id,
+          name: ig.username ?? ig.id,
+          parentExternalId: p.id,
+        });
       }
     }
     return resources;
   }
 
   /** Les dernières Publications d'une page Facebook (jeton de page), de la plus récente à la plus ancienne. */
-  async fetchPagePosts(integration: Integration, pageToken: string, pageExternalId: string, limit: number): Promise<NetworkPost[]> {
+  async fetchPagePosts(
+    integration: Integration,
+    pageToken: string,
+    pageExternalId: string,
+    limit: number,
+  ): Promise<NetworkPost[]> {
     const data = await this.graph(
       integration,
       `/${pageExternalId}/posts`,
-      { fields: "id,message,created_time,permalink_url,full_picture,attachments{media,subattachments}", limit: String(limit) },
+      {
+        fields:
+          "id,message,created_time,permalink_url,full_picture,attachments{media,subattachments}",
+        limit: String(limit),
+      },
       pageToken,
     );
     return (data.data ?? []).flatMap((post: any) => {
@@ -202,14 +264,22 @@ export class MetaService {
       if (!date) return []; // un post mal formé est écarté, pas toute la page
       // un album : ses sous-pièces jointes ; sinon la pièce jointe, ou à défaut l'image principale
       const attachment = post.attachments?.data?.[0];
-      const pieces = attachment?.subattachments?.data ?? (attachment ? [attachment] : []);
-      const images = pieces.map((p: any) => p.media?.image?.src).filter(Boolean);
+      const pieces =
+        attachment?.subattachments?.data ?? (attachment ? [attachment] : []);
+      const images = pieces
+        .map((p: any) => p.media?.image?.src)
+        .filter(Boolean);
       return [
         {
           id: post.id,
           network: "facebook" as const,
           text: post.message ?? "",
-          images: images.length > 0 ? images : post.full_picture ? [post.full_picture] : [],
+          images:
+            images.length > 0
+              ? images
+              : post.full_picture
+                ? [post.full_picture]
+                : [],
           date,
           url: post.permalink_url,
         },
@@ -218,13 +288,19 @@ export class MetaService {
   }
 
   /** Les derniers médias d'un compte Instagram (jeton de la personne), du plus récent au plus ancien. */
-  async fetchInstagramMedia(integration: Integration, igExternalId: string, limit: number): Promise<NetworkPost[]> {
+  async fetchInstagramMedia(
+    integration: Integration,
+    igExternalId: string,
+    limit: number,
+  ): Promise<NetworkPost[]> {
     const data = await this.graph(integration, `/${igExternalId}/media`, {
-      fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}",
+      fields:
+        "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}",
       limit: String(limit),
     });
     // une vidéo n'a pas d'image : on prend sa vignette
-    const image = (m: any) => (m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url);
+    const image = (m: any) =>
+      m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url;
     return (data.data ?? []).flatMap((media: any) => {
       const date = metaDate(media.timestamp);
       if (!date) return []; // un média mal formé est écarté, pas tout le compte
@@ -233,7 +309,12 @@ export class MetaService {
           id: media.id,
           network: "instagram" as const,
           text: media.caption ?? "",
-          images: (media.media_type === "CAROUSEL_ALBUM" ? (media.children?.data ?? []) : [media]).map(image).filter(Boolean),
+          images: (media.media_type === "CAROUSEL_ALBUM"
+            ? (media.children?.data ?? [])
+            : [media]
+          )
+            .map(image)
+            .filter(Boolean),
           date,
           url: media.permalink,
         },
@@ -247,26 +328,56 @@ export class MetaService {
    * un post les regroupe ; Facebook n'accepte alors pas de lien joint, il va dans le texte.
    * Renvoie l'identifiant et le lien du post.
    */
-  async publishToPage(integration: Integration, pageToken: string, pageExternalId: string, post: { message: string; link: string; imageUrls: string[] }) {
+  async publishToPage(
+    integration: Integration,
+    pageToken: string,
+    pageExternalId: string,
+    post: { message: string; link: string; imageUrls: string[] },
+  ) {
     const body = new URLSearchParams();
     if (post.imageUrls.length === 0) {
       body.set("message", post.message);
       body.set("link", post.link);
     } else {
-      body.set("message", [post.message, post.link].filter(Boolean).join("\n\n"));
+      body.set(
+        "message",
+        [post.message, post.link].filter(Boolean).join("\n\n"),
+      );
       const photos = await Promise.all(
         post.imageUrls.map((url) =>
-          this.graph(integration, `/${pageExternalId}/photos`, {}, pageToken, new URLSearchParams({ url, published: "false" })),
+          this.graph(
+            integration,
+            `/${pageExternalId}/photos`,
+            {},
+            pageToken,
+            new URLSearchParams({ url, published: "false" }),
+          ),
         ),
       );
-      photos.forEach((photo, i) => body.set(`attached_media[${i}]`, JSON.stringify({ media_fbid: photo.id })));
+      photos.forEach((photo, i) =>
+        body.set(
+          `attached_media[${i}]`,
+          JSON.stringify({ media_fbid: photo.id }),
+        ),
+      );
     }
 
-    const created = await this.graph(integration, `/${pageExternalId}/feed`, {}, pageToken, body);
+    const created = await this.graph(
+      integration,
+      `/${pageExternalId}/feed`,
+      {},
+      pageToken,
+      body,
+    );
     const postId = created.id as string;
     // Le post est en ligne : un échec de la lecture de son lien ne doit pas le faire passer pour raté
     // (l'utilisateur relancerait, et le publierait deux fois).
-    const url = await this.graph(integration, `/${postId}`, { fields: "permalink_url" }, pageToken)
+    const url = await this.graph(
+      integration,
+      `/${postId}`,
+      { fields: "permalink_url" },
+      pageToken,
+    )
       .then((details) => details.permalink_url as string)
       .catch(() => `https://www.facebook.com/${postId}`);
     return { postId, url };
@@ -285,25 +396,55 @@ export class MetaService {
     post: { format: "post" | "story"; caption: string; imageUrls: string[] },
   ) {
     const container = (params: Record<string, string>) =>
-      this.graph(integration, `/${igExternalId}/media`, {}, undefined, new URLSearchParams(params)).then((c) => c.id as string);
+      this.graph(
+        integration,
+        `/${igExternalId}/media`,
+        {},
+        undefined,
+        new URLSearchParams(params),
+      ).then((c) => c.id as string);
 
     let containerId: string;
     if (post.format === "story") {
-      containerId = await container({ image_url: post.imageUrls[0], media_type: "STORIES" });
+      containerId = await container({
+        image_url: post.imageUrls[0],
+        media_type: "STORIES",
+      });
     } else if (post.imageUrls.length === 1) {
-      containerId = await container({ image_url: post.imageUrls[0], caption: post.caption });
+      containerId = await container({
+        image_url: post.imageUrls[0],
+        caption: post.caption,
+      });
     } else {
       // en parallèle : un carrousel de 10 images doit tenir dans la durée d'une requête
-      const children = await Promise.all(post.imageUrls.map((url) => container({ image_url: url, is_carousel_item: "true" })));
-      await Promise.all(children.map((child) => this.waitUntilReady(integration, child)));
-      containerId = await container({ media_type: "CAROUSEL", children: children.join(","), caption: post.caption });
+      const children = await Promise.all(
+        post.imageUrls.map((url) =>
+          container({ image_url: url, is_carousel_item: "true" }),
+        ),
+      );
+      await Promise.all(
+        children.map((child) => this.waitUntilReady(integration, child)),
+      );
+      containerId = await container({
+        media_type: "CAROUSEL",
+        children: children.join(","),
+        caption: post.caption,
+      });
     }
     await this.waitUntilReady(integration, containerId);
 
-    const published = await this.graph(integration, `/${igExternalId}/media_publish`, {}, undefined, new URLSearchParams({ creation_id: containerId }));
+    const published = await this.graph(
+      integration,
+      `/${igExternalId}/media_publish`,
+      {},
+      undefined,
+      new URLSearchParams({ creation_id: containerId }),
+    );
     const mediaId = published.id as string;
     // le média est en ligne : un échec de la lecture de son lien ne doit pas le faire passer pour raté
-    const url: string | null = await this.graph(integration, `/${mediaId}`, { fields: "permalink" })
+    const url: string | null = await this.graph(integration, `/${mediaId}`, {
+      fields: "permalink",
+    })
       .then((details) => details.permalink ?? null)
       .catch(() => null);
     return { postId: mediaId, url };
@@ -312,16 +453,36 @@ export class MetaService {
   /** Attend qu'un conteneur Instagram soit prêt (status_code FINISHED). Refusé par Meta : contenu refusé. */
   private async waitUntilReady(integration: Integration, containerId: string) {
     for (let attempt = 1; ; attempt++) {
-      const { status_code, status } = await this.graph(integration, `/${containerId}`, { fields: "status_code,status" });
+      const { status_code, status } = await this.graph(
+        integration,
+        `/${containerId}`,
+        { fields: "status_code,status" },
+      );
       if (status_code === "FINISHED") return;
-      if (status_code === "ERROR") throw new MetaRequestError(400, undefined, `Conteneur Instagram refusé : ${status ?? ""}`);
+      if (status_code === "ERROR")
+        throw new MetaRequestError(
+          400,
+          undefined,
+          `Conteneur Instagram refusé : ${status ?? ""}`,
+        );
       // expiré, ou toujours en cours : rien n'est publié, une relance recréera le conteneur
-      if (status_code === "EXPIRED") throw new MetaRequestError(503, undefined, "Conteneur Instagram expiré avant sa publication");
+      if (status_code === "EXPIRED")
+        throw new MetaRequestError(
+          503,
+          undefined,
+          "Conteneur Instagram expiré avant sa publication",
+        );
       if (attempt >= CONTAINER_READY_ATTEMPTS) {
         // toujours en cours : rien n'est publié, la relance réessaiera
-        throw new MetaRequestError(503, undefined, `Conteneur Instagram toujours en traitement (${status_code})`);
+        throw new MetaRequestError(
+          503,
+          undefined,
+          `Conteneur Instagram toujours en traitement (${status_code})`,
+        );
       }
-      await new Promise((resolve) => setTimeout(resolve, CONTAINER_READY_DELAY_MS));
+      await new Promise((resolve) =>
+        setTimeout(resolve, CONTAINER_READY_DELAY_MS),
+      );
     }
   }
 
@@ -344,13 +505,26 @@ export class MetaService {
    * Métriques par campagne d'un compte publicitaire sur une période, traduites dans notre vocabulaire.
    * `integration` : n'importe quelle Intégration ACTIVE qui mène au compte (voir findActiveResources).
    */
-  async fetchCampaignMetrics(integration: Integration, adAccountExternalId: string, from: Date, to: Date) {
-    const data = await this.graph(integration, `/${adAccountExternalId}/insights`, {
-      level: "campaign",
-      fields: "campaign_id,campaign_name,impressions,clicks,ctr,spend,account_currency,actions,purchase_roas",
-      time_range: JSON.stringify({ since: isoDate(from), until: isoDate(to) }),
-      limit: "500",
-    });
+  async fetchCampaignMetrics(
+    integration: Integration,
+    adAccountExternalId: string,
+    from: Date,
+    to: Date,
+  ) {
+    const data = await this.graph(
+      integration,
+      `/${adAccountExternalId}/insights`,
+      {
+        level: "campaign",
+        fields:
+          "campaign_id,campaign_name,impressions,clicks,ctr,spend,account_currency,actions,purchase_roas",
+        time_range: JSON.stringify({
+          since: isoDate(from),
+          until: isoDate(to),
+        }),
+        limit: "500",
+      },
+    );
 
     return (data.data ?? []).map((row: any) => ({
       campaignId: row.campaign_id as string,
@@ -361,7 +535,10 @@ export class MetaService {
       cost: Math.round(Number(row.spend ?? 0) * 100), // Meta donne des euros, on veut des centimes
       currency: (row.account_currency ?? "EUR") as string,
       conversions: (row.actions ?? [])
-        .filter((a: any) => a.action_type === "omni_purchase" || a.action_type === "lead")
+        .filter(
+          (a: any) =>
+            a.action_type === "omni_purchase" || a.action_type === "lead",
+        )
         .reduce((sum: number, a: any) => sum + Number(a.value), 0),
       roas: row.purchase_roas?.[0] ? Number(row.purchase_roas[0].value) : null,
     }));
@@ -384,17 +561,26 @@ export class MetaService {
       return await this.graphRaw(token, path, query, body);
     } catch (e) {
       // un jeton de page refusé ne dit rien du jeton de la personne : seul ce dernier expire l'Intégration
-      if (e instanceof MetaAuthError && !tokenOverride) await this.integrations.markAsExpired(integration.id);
+      if (e instanceof MetaAuthError && !tokenOverride)
+        await this.integrations.markAsExpired(integration.id);
       throw e;
     }
   }
 
   /** Tous les éléments d'une liste Graph, en suivant la pagination de Meta (curseur `after`). */
-  private async graphList(integration: Integration, path: string, query: Record<string, string> = {}) {
+  private async graphList(
+    integration: Integration,
+    path: string,
+    query: Record<string, string> = {},
+  ) {
     const items: any[] = [];
     let after: string | undefined;
     do {
-      const page = await this.graph(integration, path, after ? { ...query, after } : query);
+      const page = await this.graph(
+        integration,
+        path,
+        after ? { ...query, after } : query,
+      );
       items.push(...(page.data ?? []));
       after = page.paging?.next ? page.paging.cursors?.after : undefined;
     } while (after);
@@ -402,22 +588,43 @@ export class MetaService {
   }
 
   /** Le `fetch` nu vers la Graph API, sans logique de jeton. Avec `body` : un POST. */
-  private async graphRaw(accessToken: string, path: string, query: Record<string, string> = {}, body?: URLSearchParams | FormData) {
+  private async graphRaw(
+    accessToken: string,
+    path: string,
+    query: Record<string, string> = {},
+    body?: URLSearchParams | FormData,
+  ) {
     const params = new URLSearchParams({ ...query, access_token: accessToken });
-    const res = await fetch(`${GRAPH_URL}${path}?${params}`, body ? { method: "POST", body } : undefined);
+    const res = await fetch(
+      `${GRAPH_URL}${path}?${params}`,
+      body ? { method: "POST", body } : undefined,
+    );
     if (res.ok) return res.json();
 
     // Meta signale un jeton expiré ou révoqué par le code 190 (souvent en HTTP 400), parfois par un 401
     const text = await res.text();
     const code = parseMetaErrorCode(text);
-    if (res.status === 401 || res.status === 403 || code === 190 || code === 102) {
-      throw new MetaAuthError(`Jeton Meta expiré ou révoqué (${res.status}) : ${text}`);
+    if (
+      res.status === 401 ||
+      res.status === 403 ||
+      code === 190 ||
+      code === 102
+    ) {
+      throw new MetaAuthError(
+        `Jeton Meta expiré ou révoqué (${res.status}) : ${text}`,
+      );
     }
-    throw new MetaRequestError(res.status, code, `Erreur Meta (${res.status}) : ${text}`);
+    throw new MetaRequestError(
+      res.status,
+      code,
+      `Erreur Meta (${res.status}) : ${text}`,
+    );
   }
 
   private async validAccessToken(integration: Integration) {
-    const expiresSoon = integration.expires_at && integration.expires_at.getTime() - Date.now() < REFRESH_MARGIN_MS;
+    const expiresSoon =
+      integration.expires_at &&
+      integration.expires_at.getTime() - Date.now() < REFRESH_MARGIN_MS;
     if (expiresSoon) return this.refresh(integration);
     return this.integrations.decrypt(integration.access_token);
   }
@@ -456,11 +663,20 @@ const META_TRANSIENT_CODES = new Set([1, 2, 4, 17, 32, 341, 613]);
 export function metaFailureType(error: unknown) {
   if (error instanceof MetaAuthError) return "integration-expired";
   if (error instanceof MetaRequestError) {
-    if (error.code === 10 || (error.code !== undefined && error.code >= 200 && error.code < 300)) return "permission-missing";
-    if (error.status >= 500 || (error.code !== undefined && META_TRANSIENT_CODES.has(error.code))) return "network-unavailable";
+    if (
+      error.code === 10 ||
+      (error.code !== undefined && error.code >= 200 && error.code < 300)
+    )
+      return "permission-missing";
+    if (
+      error.status >= 500 ||
+      (error.code !== undefined && META_TRANSIENT_CODES.has(error.code))
+    )
+      return "network-unavailable";
     return "content-rejected";
   }
-  if (error instanceof TypeError && error.message === "fetch failed") return "network-unavailable"; // Meta injoignable
+  if (error instanceof TypeError && error.message === "fetch failed")
+    return "network-unavailable"; // Meta injoignable
   return undefined;
 }
 

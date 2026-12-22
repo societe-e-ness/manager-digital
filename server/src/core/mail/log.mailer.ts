@@ -15,7 +15,10 @@ export class LogMailer extends Mailer {
   }
 
   async send({ to, subject, text }: Mail) {
-    if (this.config.get("NODE_ENV") === "production") throw new Error("Aucun SMTP configuré");
+    if (this.config.get("NODE_ENV") === "production")
+      throw new Error("Aucun SMTP configuré");
+    else if (this.config.get("NODE_ENV") === "development")
+      throw new Error("Rien");
     this.logger.log(`E-mail pour ${to} : ${subject}\n${text}`);
   }
 }
