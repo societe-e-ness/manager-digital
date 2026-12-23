@@ -1,6 +1,6 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { createHmac } from "node:crypto";
+import { signOAuthState, verifyOAuthState, type OAuthStatePayload } from "./oauth-state";
 import type { Integration } from "../../generated/prisma/client";
 import { IntegrationsService, type ResourceInput } from "./integrations.service";
 
@@ -31,7 +31,6 @@ export const INSTAGRAM_PUBLISH_SCOPES = ["instagram_basic", "instagram_content_p
 const CONTAINER_READY_ATTEMPTS = 4;
 const CONTAINER_READY_DELAY_MS = 1500;
 
-const STATE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 /**
@@ -138,24 +137,13 @@ export class MetaService {
   //    Format : "<payload base64url>.<signature HMAC base64url>"
   // =========================================================================
 
-  signState(payload: { clientId: number | null; userId: number }) {
-    const encoded = Buffer.from(JSON.stringify({ ...payload, expiresAt: Date.now() + STATE_TTL_MS })).toString("base64url");
-    return `${encoded}.${this.hmac(encoded)}`;
+  signState(payload: OAuthStatePayload) {
+    return signOAuthState(this.config.getOrThrow("ENCRYPTION_KEY"), "META", payload);
   }
 
-  /** Renvoie le contenu du state, ou lève s'il est forgé ou périmé. */
+  /** Renvoie le contenu du state, ou lève s'il est forgé, périmé ou lancé vers Google. */
   verifyState(state: string | undefined) {
-    const [encoded, signature] = (state ?? "").split(".");
-    if (!encoded || signature !== this.hmac(encoded)) throw new UnauthorizedException("State OAuth invalide");
-
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (parsed.expiresAt < Date.now()) throw new UnauthorizedException("State OAuth expiré, relancer la connexion");
-    return { clientId: parsed.clientId as number | null, userId: parsed.userId as number };
-  }
-
-  private hmac(payload: string) {
-    const key = Buffer.from(this.config.getOrThrow("ENCRYPTION_KEY"), "base64");
-    return createHmac("sha256", key).update(payload).digest("base64url");
+    return verifyOAuthState(this.config.getOrThrow("ENCRYPTION_KEY"), "META", state);
   }
 
   // =========================================================================

@@ -15,10 +15,10 @@ export type Feature = 'social' | 'reviews' | 'stats' | 'campaigns'
 /**
  * Affichage d'un module dans la navigation et sur le tableau de bord. Décision produit en attente pour
  * un module non souscrit : « Bientôt » (soon) ou masqué (hidden) ; tout passe par ici pour basculer.
- * Pas encore de droits par Site côté API (GET /me/permissions manque) : seuls les réseaux sociaux sont ouverts.
+ * Pas encore de droits par Site côté API (GET /me/permissions manque) : seuls les réseaux sociaux et les avis sont ouverts.
  */
 export function getNavState(feature: Feature): 'active' | 'soon' | 'hidden' {
-  return feature === 'social' ? 'active' : 'soon'
+  return feature === 'social' || feature === 'reviews' ? 'active' : 'soon'
 }
 
 const SITE_KEY = 'md.siteId' // dernier Site choisi, retrouvé au prochain passage
@@ -113,7 +113,7 @@ export function Layout() {
           <ModuleItem feature="social" to="/reseaux-sociaux" icon={ICONS.social}>
             Réseaux sociaux
           </ModuleItem>
-          <ModuleItem feature="reviews" icon={ICONS.reviews}>
+          <ModuleItem feature="reviews" to="/avis" icon={ICONS.reviews}>
             Avis clients
           </ModuleItem>
           <ModuleItem feature="stats" icon={ICONS.stats}>

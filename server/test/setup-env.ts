@@ -14,6 +14,9 @@ process.env.ENCRYPTION_KEY = randomBytes(32).toString("base64");
 process.env.META_ENABLED = "true";
 process.env.META_APP_ID = "test-app-id";
 process.env.META_APP_SECRET = "test-app-secret";
+process.env.GOOGLE_ENABLED = "true";
+process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
+process.env.GOOGLE_CLIENT_SECRET = "test-google-client-secret";
 process.env.CLIENT_PUBLIC_URL = "http://localhost:5173";
 // auth.eness est remplacé par FakeAuthEness (mêmes valeurs)
 process.env.SSO_ENABLED = "true";

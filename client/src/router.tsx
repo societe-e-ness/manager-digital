@@ -3,6 +3,7 @@ import { Layout } from './Layout.tsx'
 import { AdministrationPage } from './pages/AdministrationPage.tsx'
 import { AgencePage } from './pages/AgencePage.tsx'
 import { AutoriserPage } from './pages/AutoriserPage.tsx'
+import { AvisPage } from './pages/AvisPage.tsx'
 import { ClientPage } from './pages/ClientPage.tsx'
 import { ConfidentialitePage } from './pages/ConfidentialitePage.tsx'
 import { ConnexionPage } from './pages/ConnexionPage.tsx'
@@ -21,6 +22,11 @@ export const router = createBrowserRouter([
       {
         path: '/reseaux-sociaux',
         element: <ReseauxSociauxPage />,
+      },
+      {
+        // retour de la connexion Google : ?clientId=…&connexion=ok ou &erreur=<type>
+        path: '/avis',
+        element: <AvisPage />,
       },
       // l'Administration, réservée à l'agence (l'API refuse les autres en 403) : deux pages, Clients et Agence
       {

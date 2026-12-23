@@ -24,7 +24,8 @@ export class TokenRefreshJob {
   async refreshExpiringTokens() {
     const soon = new Date(Date.now() + 24 * 60 * 60 * 1000);
     const expiring = await this.db.integration.findMany({
-      where: { status: "ACTIVE", expires_at: { lte: soon } },
+      // les jetons Google (1 h) se renouvellent à la demande, avec leur jeton de renouvellement
+      where: { provider: "META", status: "ACTIVE", expires_at: { lte: soon } },
     });
 
     for (const integration of expiring) {

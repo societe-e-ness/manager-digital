@@ -165,6 +165,7 @@ export class IntegrationsController {
     const identity = await this.meta.fetchIdentity(token.accessToken);
     // 3. la clé : créée, ou mise à jour si cette personne s'était déjà connectée pour ce Client
     const integration = await this.integrations.upsertFromOAuth({
+      provider: "META",
       externalUserId: identity.externalUserId,
       accessToken: token.accessToken,
       expiresAt: token.expiresAt,
@@ -194,7 +195,8 @@ export class IntegrationsController {
     @Query("clientId", new ParseIntPipe({ optional: true })) clientId: number | undefined,
   ) {
     await this.requireManage(user, clientId);
-    const [list, visible] = await Promise.all([this.integrations.list(clientId), this.rights.visibleClients(user)]);
+    // les Intégrations Google ont leurs propres routes (GoogleIntegrationsController)
+    const [list, visible] = await Promise.all([this.integrations.list("META", clientId), this.rights.visibleClients(user)]);
     return list.map((i) => this.integrations.toPublic(i, visible));
   }
 

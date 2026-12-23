@@ -268,13 +268,14 @@ model PluginAuthorization {
 // Intégrations API (Meta pour commencer)
 // ─────────────────────────────────────────────
 
-// LA CLÉ : un accès autorisé par une personne sur son compte Meta. Ce n'est qu'un moyen d'atteindre des Ressources.
+// LA CLÉ : un accès autorisé par une personne sur son compte Meta ou Google. Ce n'est qu'un moyen d'atteindre des Ressources.
 model Integration {
   id               Int                 @id @default(autoincrement())
   provider         IntegrationProvider
   external_user_id String // id de l'utilisateur côté fournisseur
   access_token     String // jeton utilisateur, CHIFFRÉ (AES-256-GCM)
-  expires_at       DateTime? // ~60 jours pour un jeton longue durée Meta
+  refresh_token    String? // jeton de renouvellement (Google uniquement), CHIFFRÉ
+  expires_at       DateTime? // ~60 jours pour un jeton longue durée Meta, 1 h pour Google
   status           IntegrationStatus   @default(ACTIVE)
   scopes           String[] // permissions réellement accordées
   client_id        Int? // null = accès appartenant à l'agence
@@ -400,6 +401,7 @@ enum LoginMethod {
 
 enum IntegrationProvider {
   META
+  GOOGLE
 
   @@map("integration_provider")
 }

@@ -32,6 +32,11 @@ const envSchema = z
     META_APP_ID: z.string().optional(),
     META_APP_SECRET: z.string().optional(),
 
+    // --- Google (Fiches et Avis Google Business Profile) ---
+    GOOGLE_ENABLED: z.stringbool().default(false),
+    GOOGLE_CLIENT_ID: optionalText,
+    GOOGLE_CLIENT_SECRET: optionalText,
+
     // --- SSO auth.eness (OpenID Connect) ---
     SSO_ENABLED: z.stringbool().default(false),
     OIDC_ISSUER: optionalUrl, // https://auth.eness.fr
@@ -68,6 +73,12 @@ const envSchema = z
       ctx.addIssue({
         code: "custom",
         message: "META_APP_ID et META_APP_SECRET sont requis quand META_ENABLED=true",
+      });
+    }
+    if (env.GOOGLE_ENABLED && !(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET sont requis quand GOOGLE_ENABLED=true",
       });
     }
   });

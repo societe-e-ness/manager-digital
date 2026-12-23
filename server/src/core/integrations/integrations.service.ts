@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Prisma, type Integration, type IntegrationStatus, type Resource, type ResourceType } from "../../generated/prisma/client";
+import { Prisma, type Integration, type IntegrationProvider, type IntegrationStatus, type Resource, type ResourceType } from "../../generated/prisma/client";
 import { decrypt, encrypt, encryptionKey } from "../common/crypto/encryption";
 import { DatabaseService } from "../database/database.service";
 import { ProblemException } from "../common/problems/problem.exception";
@@ -95,24 +95,27 @@ export class IntegrationsService {
     return integration;
   }
 
-  /** Toutes les intégrations, ou celles d'un client. `client_id` null = accès de l'agence. */
-  list(clientId?: number) {
+  /** Les Intégrations d'un fournisseur : toutes, ou celles d'un client. `client_id` null = accès de l'agence. */
+  list(provider: IntegrationProvider, clientId?: number) {
     return this.db.integration.findMany({
-      where: clientId === undefined ? {} : { client_id: clientId },
+      where: clientId === undefined ? { provider } : { provider, client_id: clientId },
       include: WITH_RESOURCES,
       orderBy: { created_at: "asc" },
     });
   }
 
   /**
-   * Après le callback OAuth. Une reconnexion de la même personne Meta pour le même Client
-   * met à jour la ligne existante ; pour un autre Client, elle en crée une autre.
+   * Après le callback OAuth. Une reconnexion de la même personne, chez le même fournisseur, pour le
+   * même Client met à jour la ligne existante ; pour un autre Client, elle en crée une autre.
+   * `refreshToken` (Google) : absent, celui déjà enregistré est gardé.
    * Pas d'upsert Prisma : l'unicité de l'accès de l'agence (client_id null) est un index partiel.
    */
   async upsertFromOAuth(
     input: {
+      provider: IntegrationProvider;
       externalUserId: string;
       accessToken: string;
+      refreshToken?: string | null;
       expiresAt: Date;
       scopes: string[];
       clientId: number | null;
@@ -120,9 +123,13 @@ export class IntegrationsService {
     },
     retried = false,
   ): Promise<Integration> {
-    const tokens = { access_token: this.encrypt(input.accessToken), expires_at: input.expiresAt };
+    const tokens = {
+      access_token: this.encrypt(input.accessToken),
+      expires_at: input.expiresAt,
+      ...(input.refreshToken ? { refresh_token: this.encrypt(input.refreshToken) } : {}),
+    };
     const existing = await this.db.integration.findFirst({
-      where: { provider: "META", external_user_id: input.externalUserId, client_id: input.clientId },
+      where: { provider: input.provider, external_user_id: input.externalUserId, client_id: input.clientId },
     });
     if (existing) {
       // la personne qui reconnecte devient celle qui peut déconnecter
@@ -135,7 +142,7 @@ export class IntegrationsService {
       return await this.db.integration.create({
         data: {
           ...tokens,
-          provider: "META",
+          provider: input.provider,
           external_user_id: input.externalUserId,
           scopes: input.scopes,
           client_id: input.clientId,
@@ -143,7 +150,7 @@ export class IntegrationsService {
         },
       });
     } catch (e) {
-      // Deux retours simultanés de Meta (double-clic) : l'autre vient de la créer, on la met à jour.
+      // Deux retours simultanés du fournisseur (double-clic) : l'autre vient de la créer, on la met à jour.
       const duplicate = e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
       if (duplicate && !retried) return this.upsertFromOAuth(input, true);
       throw e;
@@ -335,7 +342,7 @@ export class IntegrationsService {
 
   /** Ce qu'on renvoie à l'API : jamais de jeton, ni sur l'intégration ni sur ses liens. */
   toPublic(integration: Integration & { resources: { resource: ResourceWithAccess }[] }, visible: VisibleClients) {
-    const { access_token, resources, ...rest } = integration;
+    const { access_token, refresh_token, resources, ...rest } = integration;
     return { ...rest, resources: resources.map((l) => this.toPublicResource(l.resource, visible)) };
   }
 
