@@ -8,6 +8,9 @@ export const Features = {
   SOCIAL_READ: "social.read", // lister les Publications
   SOCIAL_PUBLISH: "social.publish", // diffuser une Actualité
   SOCIAL_MANAGE: "social.manage", // connecter un compte Meta, rattacher ou détacher une Ressource
+  REVIEWS_READ: "reviews.read", // consulter les Avis et la vue synthétique
+  REVIEWS_REPLY: "reviews.reply", // publier, modifier ou supprimer une Réponse
+  REVIEWS_MANAGE: "reviews.manage", // connecter un compte Google, rattacher ou détacher une Fiche Google
 } as const;
 
 /** Les Clients dont un utilisateur voit les Sites : tous pour un Utilisateur agence. */

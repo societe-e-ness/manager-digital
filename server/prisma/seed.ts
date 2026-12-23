@@ -1,5 +1,5 @@
 // Données de départ pour le développement : un utilisateur agence, un client,
-// un site, et les fonctionnalités (dont social.*, voir core/authorization).
+// un site, et les fonctionnalités (dont social.* et reviews.*, voir core/authorization).
 // Relançable sans doublons : tout passe par des upsert sur les champs uniques.
 //
 //   npx prisma db seed     (déclaré dans prisma.config.ts)
@@ -26,6 +26,9 @@ const FEATURES = [
   { slug: "social.read", label: "Lister les publications des réseaux sociaux" },
   { slug: "social.publish", label: "Diffuser une actualité sur les réseaux sociaux" },
   { slug: "social.manage", label: "Gérer les comptes et pages des réseaux sociaux" },
+  { slug: "reviews.read", label: "Consulter les avis Google" },
+  { slug: "reviews.reply", label: "Répondre aux avis Google" },
+  { slug: "reviews.manage", label: "Connecter Google et gérer les fiches Google" },
   // Administration : réservée aux Utilisateurs agence, pas encore contrôlée (préparée pour plus tard).
   // Une Fonctionnalité admin.* n'est jamais une Fonctionnalité du Site.
   { slug: "admin.clients", label: "Gérer les Clients et leurs Sites" },
