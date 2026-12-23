@@ -23,3 +23,6 @@ process.env.OIDC_CLIENT_SECRET = "test-oidc-secret";
 process.env.OIDC_RESOURCE = "https://manager-digital.test/";
 // aucun e-mail réel : le SMTP éventuel de .env est ignoré (les tests branchent un faux point d'envoi)
 process.env.SMTP_HOST = "";
+// accès de revue Meta fermé par défaut : seuls ses propres tests l'ouvrent
+process.env.REVIEW_ACCESS_CODE_SHA256 = "";
+process.env.REVIEW_ACCESS_EMAIL = "";

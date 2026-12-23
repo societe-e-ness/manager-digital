@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Logger, Post, Req, Res } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Logger, NotFoundException, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import { AuthService, type AuthenticatedUser } from "./auth.service";
@@ -10,6 +10,8 @@ import { SsoService } from "./sso.service";
  *   POST /auth/magic-link         { email, returnTo? } → envoie un lien si l'email est connu (toujours 204) ;
  *                                           le lien garde `returnTo` (chemin local) pour y revenir ensuite
  *   POST /auth/magic-link/verify  { token } → ouvre une session, pose le cookie
+ *   POST /auth/review-code        { code }  → accès de revue Meta (ADR 0004) : ouvre une session au nom
+ *                                             de l'Utilisateur de démo ; 404 si l'accès n'est pas configuré
  *   GET  /auth/me                           → l'utilisateur connecté
  *   POST /auth/logout                       → révoque la session, efface le cookie ;
  *                                             pour une session SSO : 200 { logoutUrl } vers auth.eness
@@ -46,6 +48,22 @@ export class AuthController {
   ): Promise<AuthenticatedUser> {
     if (typeof body?.token !== "string" || !body.token) throw new BadRequestException("token requis");
     const { sessionToken, expiresAt, user } = await this.auth.verifyMagicLink(body.token, req.headers["user-agent"]);
+    setSessionCookie(res, this.config, sessionToken, expiresAt);
+    return user;
+  }
+
+  @Public()
+  @Post("review-code")
+  @HttpCode(200)
+  async loginWithReviewCode(
+    @Body() body: { code?: unknown },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthenticatedUser> {
+    if (!this.auth.reviewAccessEnabled) throw new NotFoundException();
+    // un code absent est un mauvais code : même refus, journalisé comme les autres
+    const code = typeof body?.code === "string" ? body.code : "";
+    const { sessionToken, expiresAt, user } = await this.auth.loginWithReviewCode(code, req.headers["user-agent"]);
     setSessionCookie(res, this.config, sessionToken, expiresAt);
     return user;
   }

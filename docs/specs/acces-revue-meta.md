@@ -88,10 +88,6 @@ L'agence active, le temps de la revue, un **code d'accès de revue**. C'est un c
 ## Further Notes
 
 - **Exception aux ADR 0001 et 0003.** Cette méthode de connexion n'est ni le SSO ni le lien magique. Elle ne crée aucun Utilisateur et n'ouvre qu'un Utilisateur créé par l'agence : l'ADR 0003 tient. Elle ajoute en revanche une troisième porte d'entrée, temporaire, que l'ADR 0001 n'envisage pas. L'[ADR 0004](../adr/0004-code-d-acces-pour-la-revue-meta.md) l'acte.
-- **Notes de revue à donner à Meta** (brouillon) : l'URL de connexion avec `revue`, le code, puis le parcours :
-  1. connexion par code ;
-  2. connexion du compte Facebook du testeur ;
-  3. rattachement d'une Ressource au Site de démo ;
-  4. diffusion d'une Actualité depuis le WordPress de démo.
+- **Procédure et notes de revue.** L'ouverture et la fermeture de l'accès, les prérequis de démo et le brouillon des notes à donner à Meta sont dans la [procédure de l'accès de revue](../procedures/acces-revue-meta.md).
 - **Vocabulaire.** « Code d'accès de revue » n'est pas dans le glossaire. Les règles pour modifier `GLOSSARY.md` restent à définir : à trancher avant de l'y ajouter.
 - **Ressources des testeurs.** Les testeurs connectent leurs propres Pages. Elles deviennent des Ressources du Manager Digital ; on les détache après la revue.
