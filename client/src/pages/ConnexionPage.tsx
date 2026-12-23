@@ -52,6 +52,7 @@ export function Spinner() {
 /**
  * Connexion : SSO auth.eness (voie principale), ou lien magique en secours (ADR 0001). Après connexion,
  * retour vers `returnTo` (par exemple l'autorisation du Plugin WP). Le lien magique arrive ici avec `token`.
+ * Avec `revue`, un champ de code d'accès pour les testeurs de l'App Review Meta (ADR 0004).
  */
 export function ConnexionPage() {
   const [params] = useSearchParams()
@@ -62,6 +63,9 @@ export function ConnexionPage() {
   const [fallbackOpen, setFallbackOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  // accès de revue Meta : le champ n'apparaît qu'avec ?revue, la page des autres ne change pas
+  const review = params.has('revue')
+  const [code, setCode] = useState('')
   // le jeton ne sert qu'une fois : pas de seconde validation (StrictMode, nouveau rendu)
   const verified = useRef(false)
   const fallbackId = useId()
@@ -100,6 +104,23 @@ export function ConnexionPage() {
     }
   }
 
+  async function sendReviewCode(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    try {
+      const res = await fetch(`${API}/auth/review-code`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim() }),
+      })
+      if (res.ok) return window.location.replace(returnTo)
+      setError(res.status === 401 ? "Code d'accès invalide." : 'La connexion a échoué, réessayez.')
+    } catch {
+      setError(UNREACHABLE)
+    }
+  }
+
   if (token && !error)
     return (
       <AuthCard title="Connexion en cours…">
@@ -113,6 +134,25 @@ export function ConnexionPage() {
   return (
     <AuthCard title="Connexion" subtitle="Accédez au pilotage de vos sites.">
       {error && <Notice>{error}</Notice>}
+
+      {review && (
+        <form onSubmit={sendReviewCode} className="flex flex-col gap-3.5 border-b border-line pb-5">
+          <Field label="Code d'accès">
+            <input
+              required
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              className={inputClass}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </Field>
+          <button type="submit" className={`${btnPrimary} w-full`}>
+            Se connecter
+          </button>
+        </form>
+      )}
 
       <button
         type="button"

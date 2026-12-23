@@ -203,7 +203,7 @@ model LoginToken {
   @@map("login_token")
 }
 
-// commune aux deux méthodes de connexion
+// commune à toutes les méthodes de connexion
 model Session {
   id         String      @id // hash du jeton stocké dans le cookie httpOnly
   user_id    Int
@@ -394,6 +394,7 @@ enum FeatureEffect {
 enum LoginMethod {
   SSO
   MAGIC_LINK
+  REVIEW_CODE // code d'accès de revue, pour les testeurs de l'App Review Meta (ADR 0004)
 
   @@map("login_method")
 }

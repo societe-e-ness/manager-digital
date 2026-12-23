@@ -39,6 +39,13 @@ const envSchema = z
     OIDC_CLIENT_SECRET: z.string().optional(),
     OIDC_RESOURCE: optionalUrl, // la valeur affichée par auth, slash final compris
 
+    // --- Accès de revue Meta (ADR 0004) : actif seulement si les deux sont renseignées ---
+    // empreinte SHA-256 (hexadécimal) du code donné aux testeurs Meta, jamais le code lui-même
+    REVIEW_ACCESS_CODE_SHA256: emptyAsAbsent(
+      z.string().regex(/^[0-9a-f]{64}$/i, "REVIEW_ACCESS_CODE_SHA256 doit être une empreinte SHA-256 en hexadécimal").optional(),
+    ),
+    REVIEW_ACCESS_EMAIL: emptyAsAbsent(z.email().optional()), // l'Utilisateur client de démo que le code ouvre
+
     // --- E-mails : SMTP de la messagerie du Manager Digital (Infomaniak) ---
     SMTP_HOST: optionalText, // sans lui, hors production, les e-mails sont écrits dans les logs
     SMTP_PORT: emptyAsAbsent(z.coerce.number().default(465)), // 465 : TLS direct ; sinon STARTTLS
@@ -63,6 +70,12 @@ const envSchema = z
     const smtpMissing = (["SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM"] as const).filter((key) => !env[key]);
     if (env.SMTP_HOST && smtpMissing.length > 0) {
       ctx.addIssue({ code: "custom", message: `${smtpMissing.join(", ")} requis quand SMTP_HOST est renseigné` });
+    }
+    if (Boolean(env.REVIEW_ACCESS_CODE_SHA256) !== Boolean(env.REVIEW_ACCESS_EMAIL)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "REVIEW_ACCESS_CODE_SHA256 et REVIEW_ACCESS_EMAIL vont ensemble : renseigner les deux, ou aucune",
+      });
     }
     if (env.META_ENABLED && !(env.META_APP_ID && env.META_APP_SECRET)) {
       ctx.addIssue({

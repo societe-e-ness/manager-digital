@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { LoginMethod, Session, User, UserType } from "../../generated/prisma/client";
@@ -22,7 +23,7 @@ export interface AuthenticatedUser {
 }
 
 /**
- * Connexion (SSO auth.eness, lien magique en secours) et sessions.
+ * Connexion (SSO auth.eness, lien magique en secours, code d'accès de revue Meta pendant l'App Review) et sessions.
  * Les jetons (lien et cookie) ne sont jamais stockés en clair : seul leur SHA-256 l'est.
  */
 @Injectable()
@@ -99,6 +100,38 @@ export class AuthService {
     });
 
     return { sessionToken, expiresAt: session.expires_at, user: toAuthenticatedUser(session.user) };
+  }
+
+  // --- Accès de revue Meta (ADR 0004) ------------------------------------------
+
+  /** L'accès de revue n'existe que si sa configuration est renseignée. */
+  get reviewAccessEnabled() {
+    return Boolean(this.config.get<string>("REVIEW_ACCESS_CODE_SHA256") && this.config.get<string>("REVIEW_ACCESS_EMAIL"));
+  }
+
+  /**
+   * Ouvre une session au nom de l'Utilisateur client de démo, si le code est le bon.
+   * Chaque tentative est journalisée, jamais le code : l'agence sait si et quand les testeurs sont venus.
+   */
+  async loginWithReviewCode(code: string, userAgent?: string) {
+    // toujours le même refus : ne pas dire si c'est le code ou l'Utilisateur qui ne va pas
+    const refuse = (reason: string) => {
+      this.logger.warn(`Accès de revue refusé (${reason}), user-agent : ${userAgent ?? "inconnu"}`);
+      return new ProblemException(HttpStatus.UNAUTHORIZED, "review-code-invalid", "Code d'accès invalide", "Ce code d'accès n'est pas valable");
+    };
+
+    // empreintes comparées en temps constant : la durée de la réponse ne renseigne pas sur le code
+    const expected = Buffer.from(this.config.getOrThrow<string>("REVIEW_ACCESS_CODE_SHA256").toLowerCase(), "hex");
+    if (!timingSafeEqual(Buffer.from(sha256(code), "hex"), expected)) throw refuse("mauvais code");
+
+    const user = await this.findUserByEmail(this.config.getOrThrow<string>("REVIEW_ACCESS_EMAIL"));
+    // jamais un Utilisateur agence : une erreur de configuration ouvrirait tous les Clients
+    if (!user || user.disabled_at || user.type !== "CLIENT") throw refuse("Utilisateur de démo introuvable, désactivé ou agence");
+
+    const sessionToken = newToken();
+    const session = await this.db.session.create({ data: newSession(sessionToken, user.id, "REVIEW_CODE", userAgent) });
+    this.logger.log(`Accès de revue : session ouverte pour l'Utilisateur ${user.id}, user-agent : ${userAgent ?? "inconnu"}`);
+    return { sessionToken, expiresAt: session.expires_at, user: toAuthenticatedUser(user) };
   }
 
   // --- SSO --------------------------------------------------------------------
