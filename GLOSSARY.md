@@ -48,11 +48,11 @@ _Éviter_ : back-office, admin
 ## Réseaux sociaux
 
 **Intégration** :
-Un accès autorisé par une personne sur son compte d'un réseau social (Meta pour commencer), au nom de l'agence ou d'un Client. Ce n'est qu'un moyen d'atteindre des Ressources.
+Un accès autorisé par une personne sur son compte Meta ou Google, au nom de l'agence ou d'un Client. Ce n'est qu'un moyen d'atteindre des Ressources.
 _Éviter_ : connexion, compte connecté
 
 **Ressource** :
-Une page Facebook, un compte Instagram ou un compte publicitaire, que l'on atteint par une ou plusieurs Intégrations. Une même page n'est qu'une seule Ressource, même si plusieurs personnes l'ont connectée.
+Une page Facebook, un compte Instagram, un compte publicitaire ou une Fiche Google, que l'on atteint par une ou plusieurs Intégrations. Une même page n'est qu'une seule Ressource, même si plusieurs personnes l'ont connectée.
 _Éviter_ : compte, porte
 
 **Publication** :
@@ -68,3 +68,21 @@ _Éviter_ : article, post, news
 **Diffusion** :
 L'envoi d'une Actualité vers une ou plusieurs Ressources, où chacune devient une Publication.
 _Éviter_ : partage, cross-post
+
+## Réputation
+
+**Fiche Google** :
+L'établissement d'un Client sur Google Business Profile (Maps et recherche Google). C'est une Ressource, atteinte par une Intégration Google et rattachée à au plus un Site.
+_Éviter_ : GMB, fiche GMB, établissement, location
+
+**Avis** :
+Une note de 1 à 5 étoiles, avec ou sans texte, laissée par un internaute sur une Fiche Google.
+_Éviter_ : review, commentaire
+
+**Réponse** :
+Le texte publié sur Google en réponse à un Avis, au nom du Client. Un Avis a au plus une Réponse.
+_Éviter_ : commentaire
+
+**Réponse suggérée** :
+Une proposition de Réponse rédigée par l'IA pour un Avis sans Réponse. Il y en a trois par Avis, dont une recommandée. Elle ne devient une Réponse qu'une fois publiée par un Utilisateur.
+_Éviter_ : brouillon, proposition IA
