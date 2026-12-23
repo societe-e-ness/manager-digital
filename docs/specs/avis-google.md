@@ -60,6 +60,8 @@ La connexion à Google reprend le modèle des Intégrations Meta : une personne 
 
 21. En tant qu'utilisateur ayant le droit de répondre aux Avis, je veux que trois Réponses suggérées soient prêtes pour chaque Avis sans Réponse, dont une recommandée, pour choisir au lieu de rédiger.
 22. En tant qu'utilisateur, je veux que les Réponses suggérées tiennent compte de la note, du texte de l'Avis et du nom de mon entreprise, pour qu'elles sonnent juste.
+22 bis. En tant qu'utilisateur, je veux que les Réponses suggérées ne répètent pas celles déjà publiées sur ma Fiche, pour ne pas donner l'impression de répondre toujours la même chose.
+22 ter. En tant qu'utilisateur, je veux que les Réponses suggérées suivent le ton souhaité, pour qu'elles ressemblent à mon entreprise.
 23. En tant qu'utilisateur, je veux modifier une Réponse suggérée avant de la publier, pour l'ajuster à ma façon.
 24. En tant qu'utilisateur, je veux écrire ma propre Réponse sans passer par les suggestions, pour garder la main.
 25. En tant qu'utilisateur, je veux demander de nouvelles Réponses suggérées si aucune ne me convient, pour ne pas être bloqué.
@@ -88,7 +90,7 @@ La connexion à Google reprend le modèle des Intégrations Meta : une personne 
 
 - **Intégrations** (existant, étendu). Il gagne un deuxième fournisseur, Google, à côté de Meta : connexion OAuth, chiffrement des jetons, inventaire des Fiches comme Ressources, déduplication, rattachement à un Site, renouvellement des jetons. Les règles d'accès existantes (Intégration de l'agence ou du Client, au moins un accès actif) s'appliquent telles quelles.
 - **Client Google** (nouveau). C'est le seul code qui parle à l'API Google Business Profile : liste des comptes et des Fiches, lecture des Avis, publication, modification et suppression d'une Réponse. Il traduit les réponses de Google dans notre vocabulaire, comme le client Meta.
-- **IA** (nouveau, prérequis). L'abstraction LLM prévue dans le socle (`core/ai`) n'existe pas encore. Ce module l'introduit, avec un seul usage au départ : générer les Réponses suggérées à partir d'un Avis et du contexte du Client.
+- **IA** (prérequis, hors de cette spec). La Passerelle IA du socle (`core/ai`) est construite dans #47, qui bloque la tranche 5. Elle appelle le fournisseur LLM et ne connaît aucune feature. Le prompt des Réponses suggérées reste dans cette spec, dans `modules/reviews/ai/`.
 - **Avis** (nouveau, `modules/reviews`). Synchronisation des Avis, liste, vue synthétique, Réponses suggérées, publication des Réponses, notification et validation par e-mail. Il s'appuie sur Intégrations, Client Google, IA et Mail, et n'importe aucun autre module métier.
 - **Droits** (existant). Trois nouvelles Fonctionnalités : `reviews.read`, `reviews.reply` et `reviews.manage`, soumises au plafond par Site, sur le modèle de `social.*`.
 
@@ -124,7 +126,7 @@ Les erreurs suivent le RFC 9457 (Problem Details), avec un `type` stable par cas
 - **Nouvel Avis.** Un Avis vu pour la première fois sans Réponse déclenche la génération des Réponses suggérées, puis l'envoi de l'e-mail aux Utilisateurs concernés.
 - **Destinataires de l'e-mail.** Les Utilisateurs client qui ont `reviews.reply` sur le Site et n'ont pas coupé les notifications. Les Utilisateurs agence ne reçoivent pas ces e-mails en V1.1.
 - **Lien de validation.** Usage unique, valable 7 jours, stocké haché. Il est consommé par un POST depuis le front, jamais par un GET : les antivirus de messagerie ouvrent les liens et consommeraient le jeton (même raison que pour le lien magique). Si l'Avis a reçu une Réponse entre-temps, ou a été supprimé, rien n'est publié et la page l'explique.
-- **Réponse suggérée.** Le prompt reçoit la note, le texte de l'Avis, le prénom de l'auteur, le nom du Client et la langue de l'Avis. La Réponse est rédigée dans la langue de l'Avis. Une Réponse à un Avis négatif reste courtoise, ne contredit pas le client et propose un contact direct.
+- **Réponse suggérée.** Le prompt reçoit la note, le texte de l'Avis, le prénom de l'auteur, le nom du Client, le ton souhaité et les dernières Réponses publiées sur la Fiche, pour que les suggestions varient au lieu de se répéter. La Réponse est toujours rédigée en français en V1.1, quelle que soit la langue de l'Avis (décision d'équipe). Une Réponse à un Avis négatif reste courtoise, ne contredit pas le client et propose un contact direct. Le prompt de référence est celui testé par Hélène (champ « Ton souhaité », sortie JSON : trois Réponses dont une recommandée), rangé dans `modules/reviews/ai/`.
 - **Publication.** La Réponse est envoyée à Google immédiatement. En cas d'échec d'authentification, on essaie l'Intégration suivante qui mène à la Fiche avant de déclarer l'échec, comme pour la Diffusion Meta.
 - **Vue synthétique.** Calculée à partir des Avis en base, Avis supprimés exclus.
 - **Fournisseur LLM.** Le module IA expose une interface interne neutre. Le choix du fournisseur et du modèle est une question ouverte (voir plus bas). Une clé API absente désactive la génération sans casser le reste du module.
@@ -155,7 +157,6 @@ Les erreurs suivent le RFC 9457 (Problem Details), avec un `type` stable par cas
 - Les alertes du Dashboard agence (Avis négatif) et la synthèse réputation du rapport mensuel : elles s'appuieront sur ce module, mais appartiennent aux modules Dashboard et Rapport.
 - Les Avis d'autres plateformes que Google.
 - La publication de posts sur les Fiches Google (relève du module Réseaux sociaux).
-- Le réglage du ton des Réponses suggérées par Client.
 
 ## Further Notes
 
@@ -163,11 +164,12 @@ Les erreurs suivent le RFC 9457 (Problem Details), avec un `type` stable par cas
 
 1. **Périmètre V1.1.** Le cahier des charges annote certaines lignes « ok » et en laisse d'autres vides. Cette spec suppose que « ok » veut dire validé pour la V1.1. La récupération des Avis est donc dans le périmètre. En revanche, la demande d'Avis par e-mail est elle aussi annotée « ok », et cette spec la met hors périmètre pour livrer d'abord la boucle « Avis → Réponse ». À confirmer.
 2. **Notification et validation par e-mail.** Les deux lignes n'ont pas d'annotation, mais la user story les demande explicitement (« y compris depuis mon email »). Cette spec les met dans le périmètre. À confirmer.
-3. **« 3 avec 1 suggérée ».** Interprété comme trois Réponses suggérées, dont une recommandée. À confirmer.
-4. **« Tenir compte de l'antériorité ».** Deux lectures possibles : répondre aussi aux anciens Avis restés sans Réponse, ou s'appuyer sur les Réponses déjà publiées pour garder le même ton. Cette spec ne génère pas de suggestions pour les anciens Avis au premier rattachement, et ne lit pas les Réponses passées. À trancher.
-5. **Fournisseur LLM.** Aucun n'est choisi dans le projet. À décider avant de construire le module IA, avec où ranger la clé API.
+3. **« 3 avec 1 suggérée ».** Tranché : trois Réponses suggérées, dont une recommandée (confirmé par Hélène, c'est la sortie JSON de son prompt).
+4. **« Tenir compte de l'antériorité ».** Tranché (décision d'équipe, brainstorming du 30 juin) : le prompt reçoit les Réponses déjà publiées sur la Fiche, pour éviter les répétitions. Toujours pas de suggestions pour les anciens Avis au premier rattachement. Reste à fixer avec Hélène : combien de Réponses passées le prompt reçoit.
+5. **Fournisseur LLM.** Tranché : Anthropic, modèle Claude Haiku 5.5 (`claude-haiku-5-5`) pour les Réponses suggérées, après un test comparatif Haiku / Sonnet sur 10 Avis. Clé `ANTHROPIC_API_KEY`, facultative, portée par `core/ai` (#47). Les prompts testés et leur sortie JSON (trois Réponses, dont une recommandée) sont à récupérer auprès d'Hélène pour la tranche 5.
 6. **`comments.update`.** Cette Fonctionnalité du seed ressemble à la réponse aux Avis. La remplacer par `reviews.reply`, ou la garder pour un autre usage ?
 7. **Destinataires des e-mails.** Faut-il aussi prévenir l'agence, par exemple pour les Avis négatifs ou pour les Clients dont l'agence gère les Réponses ?
+8. **Ton souhaité.** Le prompt a un champ « Ton souhaité ». D'où vient sa valeur : une valeur par défaut dans le code, ou un réglage par Client (avec un écran pour le saisir) ? À préciser avec Hélène.
 
 ### Dépendances et risques
 
