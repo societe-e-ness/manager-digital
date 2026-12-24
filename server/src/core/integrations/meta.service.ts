@@ -79,11 +79,11 @@ export class MetaService {
       redirect_uri: this.redirectUri,
       response_type: "code",
       scope: [
-        "ads_read",
         ...PAGE_PUBLISH_SCOPES, // liste des pages, lecture de leurs statistiques, publication
         "pages_read_user_content", // lecture du contenu des pages
         "instagram_basic", // lecture des comptes Instagram et de leurs médias
         "instagram_content_publish", // publication sur Instagram (posts, stories)
+        "business_management",
       ].join(","),
       state,
     });
