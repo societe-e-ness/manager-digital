@@ -1,0 +1,63 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { z } from "zod";
+import { AI_USAGES, AiUsage } from "./ai-usages";
+
+/** Ce qu'un module demande à la Passerelle IA. */
+export interface AiRequest<S extends z.ZodType> {
+  usage: AiUsage;
+  system: string;
+  prompt: string;
+  /** Le format de la réponse attendue : envoyé au fournisseur (sortie structurée), puis vérifié. */
+  schema: S;
+}
+
+/** Ce que la Passerelle IA renvoie au module. */
+export interface AiResult<T> {
+  output: T;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** La Passerelle IA : tout appel à l'IA passe par elle. Elle ne connaît aucun usage en particulier. */
+@Injectable()
+export class AiGateway {
+  private readonly logger = new Logger(AiGateway.name);
+  private readonly client: Anthropic;
+
+  constructor(config: ConfigService) {
+    this.client = new Anthropic({
+      apiKey: config.get<string>("ANTHROPIC_API_KEY"),
+      // le SDK garde sinon la fonction fetch du moment où il est créé : on la relit à chaque appel
+      fetch: (input, init) => globalThis.fetch(input, init),
+    });
+  }
+
+  async generate<S extends z.ZodType>(request: AiRequest<S>): Promise<AiResult<z.infer<S>>> {
+    const usage = AI_USAGES[request.usage];
+    const startedAt = Date.now();
+    const response = await this.client.messages.parse({
+      model: usage.model,
+      max_tokens: usage.maxTokens,
+      // Haiku 5.5 réfléchit par défaut : sans réglage explicite, le coût doublerait
+      thinking: usage.thinking ? { type: "adaptive" } : { type: "disabled" },
+      system: request.system,
+      messages: [{ role: "user", content: request.prompt }],
+      output_config: { format: zodOutputFormat(request.schema) },
+    });
+    // jamais le contenu des prompts ni de la réponse : il contient des données personnelles
+    this.logger.log(
+      `Usage IA ${request.usage} : succès, modèle ${response.model}, ` +
+        `${response.usage.input_tokens} tokens en entrée, ${response.usage.output_tokens} en sortie, ${Date.now() - startedAt} ms`,
+    );
+    return {
+      output: response.parsed_output as z.infer<S>,
+      model: response.model,
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+    };
+  }
+}

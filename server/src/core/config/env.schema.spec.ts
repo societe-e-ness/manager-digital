@@ -16,6 +16,16 @@ const SMTP = {
   MAIL_FROM: "Manager Digital <manager-digital@eness.fr>",
 };
 
+describe("validateEnv : clé de la Passerelle IA", () => {
+  it("garde la clé Anthropic quand elle est renseignée", () => {
+    expect(validateEnv({ ...BASE, ANTHROPIC_API_KEY: "sk-ant-test" })).toMatchObject({ ANTHROPIC_API_KEY: "sk-ant-test" });
+  });
+
+  it("démarre avec une clé vide, qui vaut absence (génération désactivée)", () => {
+    expect(validateEnv({ ...BASE, ANTHROPIC_API_KEY: "" }).ANTHROPIC_API_KEY).toBeUndefined();
+  });
+});
+
 describe("validateEnv : SMTP", () => {
   it("en production, refuse de démarrer sans SMTP", () => {
     expect(() => validateEnv({ ...BASE, NODE_ENV: "production" })).toThrow(/SMTP_HOST/);
