@@ -59,34 +59,54 @@ export class AiGateway {
       this.logFailure(request.usage, "clé absente, génération désactivée", startedAt);
       throw aiUnavailable();
     }
-    const response = await this.client.messages
-      .parse({
-        model: usage.model,
-        max_tokens: usage.maxTokens,
-        // Haiku 5.5 réfléchit par défaut : sans réglage explicite, le coût doublerait
-        thinking: usage.thinking ? { type: "adaptive" } : { type: "disabled" },
-        ...withExternalText(request),
-        output_config: { format: zodOutputFormat(request.schema) },
-      })
-      .catch((error: unknown) => {
-        // clé refusée (révoquée, mal copiée…) : le SDK ne réessaie pas, l'utilisateur voit l'erreur unique
-        if (error instanceof Anthropic.AuthenticationError) {
-          this.logFailure(request.usage, "clé refusée par le fournisseur", startedAt);
-          throw aiUnavailable();
-        }
-        throw error;
-      });
-    // jamais le contenu des prompts ni de la réponse : il contient des données personnelles
-    this.logger.log(
-      `Usage IA ${request.usage} : succès, modèle ${response.model}, ` +
-        `${response.usage.input_tokens} tokens en entrée, ${response.usage.output_tokens} en sortie, ${Date.now() - startedAt} ms`,
-    );
-    return {
-      output: response.parsed_output as z.infer<S>,
-      model: response.model,
-      inputTokens: response.usage.input_tokens,
-      outputTokens: response.usage.output_tokens,
+    // le schéma seul : la vérification est faite ici, après avoir regardé pourquoi le fournisseur s'est arrêté
+    const { type, schema } = zodOutputFormat(request.schema);
+    const params: Anthropic.MessageCreateParamsNonStreaming = {
+      model: usage.model,
+      max_tokens: usage.maxTokens,
+      // Haiku 5.5 réfléchit par défaut : sans réglage explicite, le coût doublerait
+      thinking: usage.thinking ? { type: "adaptive" } : { type: "disabled" },
+      ...withExternalText(request),
+      output_config: { format: { type, schema } },
     };
+    let inputTokens = 0;
+    let outputTokens = 0;
+    // une réponse non conforme est redemandée une seule fois
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const response = await this.send(params, request.usage, startedAt);
+      inputTokens += response.usage.input_tokens;
+      outputTokens += response.usage.output_tokens;
+      // coupée à la longueur maximale : redemander la couperait au même endroit, il faut augmenter la limite
+      if (response.stop_reason === "max_tokens") {
+        this.logFailure(
+          request.usage,
+          `réponse coupée à la longueur maximale de ${usage.maxTokens} tokens, augmenter la limite de cet Usage IA`,
+          startedAt,
+        );
+        throw aiUnavailable();
+      }
+      const output = conformingOutput(response, request.schema);
+      if (output === undefined) continue;
+      // jamais le contenu des prompts ni de la réponse : il contient des données personnelles
+      this.logger.log(
+        `Usage IA ${request.usage} : ${attempt > 1 ? "succès après 1 redemande" : "succès"}, modèle ${response.model}, ` +
+          `${inputTokens} tokens en entrée, ${outputTokens} en sortie, ${Date.now() - startedAt} ms`,
+      );
+      return { output: output as z.infer<S>, model: response.model, inputTokens, outputTokens };
+    }
+    this.logFailure(request.usage, "réponse non conforme au schéma, après 1 redemande", startedAt);
+    throw aiUnavailable();
+  }
+
+  private send(params: Anthropic.MessageCreateParamsNonStreaming, usage: AiUsage, startedAt: number) {
+    return this.client!.messages.create(params).catch((error: unknown) => {
+      // clé refusée (révoquée, mal copiée…) : le SDK ne réessaie pas, l'utilisateur voit l'erreur unique
+      if (error instanceof Anthropic.AuthenticationError) {
+        this.logFailure(usage, "clé refusée par le fournisseur", startedAt);
+        throw aiUnavailable();
+      }
+      throw error;
+    });
   }
 
   /** La cause est un texte écrit ici, jamais le message du fournisseur : il pourrait contenir un bout de la clé. */
@@ -127,4 +147,20 @@ function withExternalText(request: AiRequest<z.ZodType>) {
 /** Sans chevrons, le texte extérieur ne peut ni fermer la zone délimitée ni en ouvrir une autre. */
 function neutralizeTags(text: string) {
   return text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+/** La réponse vérifiée avec le schéma du module, ou `undefined` si elle ne le respecte pas. */
+function conformingOutput(response: Anthropic.Message, schema: z.ZodType): unknown {
+  // le fournisseur dit lui-même que la réponse ne respecte pas le schéma : elle est à jeter, même si elle en a l'air
+  if (response.stop_reason === "schema_enforcement_failed") return undefined;
+  const text = response.content.find((block) => block.type === "text")?.text;
+  if (text === undefined) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const result = schema.safeParse(json);
+  return result.success ? result.data : undefined;
 }

@@ -145,6 +145,87 @@ describe("Passerelle IA", () => {
     warn.mockRestore();
   });
 
+  describe("réponse non conforme ou coupée", () => {
+    it("redemande une fois après une réponse non conforme, puis renvoie la réponse conforme avec le total des tokens", async () => {
+      anthropic
+        .replyWith({ reponses: "pas une liste" }, { inputTokens: 400, outputTokens: 30 })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 }, { inputTokens: 410, outputTokens: 40 });
+
+      const result = await gateway.generate(REQUEST);
+
+      expect(anthropic.calls).toHaveLength(2);
+      expect(result).toEqual({
+        output: { reponses: ["Merci !"], recommandee: 0 },
+        model: "claude-haiku-5-5",
+        inputTokens: 810,
+        outputTokens: 70,
+      });
+    });
+
+    it("répond « IA indisponible » après deux réponses non conformes, en 2 appels exactement", async () => {
+      anthropic.replyWithText("ceci n'est pas du JSON").replyWith({ reponses: ["Merci !"] });
+
+      await expect(gateway.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+      expect(anthropic.calls).toHaveLength(2);
+    });
+
+    it("traite comme non conforme une réponse dont le fournisseur signale qu'elle ne respecte pas le schéma", async () => {
+      anthropic
+        .replyWith({ reponses: ["À jeter"], recommandee: 0 }, { stopReason: "schema_enforcement_failed" })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 });
+
+      const result = await gateway.generate(REQUEST);
+
+      expect(anthropic.calls).toHaveLength(2);
+      expect(result.output).toEqual({ reponses: ["Merci !"], recommandee: 0 });
+    });
+
+    it("répond « IA indisponible » sans redemander quand la réponse est coupée à la longueur maximale", async () => {
+      // une seconde réponse est déclarée : si la Passerelle redemandait, elle la recevrait et le test échouerait
+      anthropic
+        .replyWithText('{"reponses": ["Merci Cam', { stopReason: "max_tokens", outputTokens: 1000 })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 });
+
+      await expect(gateway.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+      expect(anthropic.calls).toHaveLength(1);
+    });
+
+    it("indique la redemande dans la ligne de log, en cas de succès comme d'échec", async () => {
+      const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic
+        .replyWithText("pas du JSON")
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 })
+        .replyWithText("pas du JSON")
+        .replyWithText("toujours pas");
+
+      await gateway.generate(REQUEST);
+      await gateway.generate(REQUEST).catch(() => undefined);
+
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0][0])).toContain("succès après 1 redemande");
+      expect(warn).toHaveBeenCalledTimes(1);
+      const failure = String(warn.mock.calls[0][0]);
+      expect(failure).toContain("réponse non conforme");
+      expect(failure).toContain("après 1 redemande");
+    });
+
+    it("signale explicitement dans la ligne de log une réponse coupée, avec l'Usage IA", async () => {
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic.replyWithText('{"reponses": ["Merci Cam', { stopReason: "max_tokens" });
+
+      await gateway.generate(REQUEST).catch(() => undefined);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0][0]);
+      expect(line).toContain("suggestedReplies");
+      expect(line).toContain("coupée à la longueur maximale");
+      expect(line).not.toContain("Merci Cam");
+    });
+  });
+
   describe("texte venu de l'extérieur", () => {
     const AVIS = "Camille : super accueil, je reviendrai !";
 

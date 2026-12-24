@@ -8,6 +8,13 @@ export interface AnthropicCall {
   body: Record<string, unknown>;
 }
 
+interface ReplyOptions {
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  stopReason?: string;
+}
+
 interface Reply {
   status: number;
   body: unknown;
@@ -38,9 +45,14 @@ export class FakeAnthropic {
   }
 
   /** Déclare une réponse réussie dont le texte est `output` en JSON (sortie structurée). */
-  replyWith(
-    output: unknown,
-    { model = "claude-haiku-5-5", inputTokens = 120, outputTokens = 80, stopReason = "end_turn" } = {},
+  replyWith(output: unknown, options: ReplyOptions = {}) {
+    return this.replyWithText(JSON.stringify(output), options);
+  }
+
+  /** Déclare une réponse dont le texte est donné tel quel : JSON incomplet (réponse coupée), invalide… */
+  replyWithText(
+    text: string,
+    { model = "claude-haiku-5-5", inputTokens = 120, outputTokens = 80, stopReason = "end_turn" }: ReplyOptions = {},
   ) {
     this.replies.push({
       status: 200,
@@ -49,7 +61,7 @@ export class FakeAnthropic {
         type: "message",
         role: "assistant",
         model,
-        content: [{ type: "text", text: JSON.stringify(output) }],
+        content: [{ type: "text", text }],
         stop_reason: stopReason,
         stop_sequence: null,
         usage: { input_tokens: inputTokens, output_tokens: outputTokens },
