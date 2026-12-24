@@ -167,6 +167,9 @@ export class AiGateway {
         this.logFailure(usage, `erreur du fournisseur (${error.status ?? "sans code"})`, startedAt);
         throw aiUnavailable();
       }
+      // erreur inattendue (réponse illisible, bug…) : elle remonte telle quelle, pour que le filtre du core
+      // écrive son détail et réponde 500 au lieu de la cacher derrière « IA indisponible »
+      this.logFailure(usage, "erreur inattendue", startedAt);
       throw error;
     });
   }
@@ -222,9 +225,13 @@ function withExternalText(request: AiRequest<z.ZodType>) {
   };
 }
 
-/** Sans chevrons, le texte extérieur ne peut ni fermer la zone délimitée ni en ouvrir une autre. */
+/**
+ * Seules les balises de la zone sont neutralisées : le texte ne peut ni la fermer ni en ouvrir une autre.
+ * Les autres chevrons (« <3 ») restent intacts, pour que le modèle lise l'Avis tel qu'il a été écrit.
+ */
 function neutralizeTags(text: string) {
-  return text.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  // majuscules et espaces compris (« </TEXTE_EXTERIEUR> », « < / texte_exterieur ») : le modèle pourrait les lire comme des balises
+  return text.replace(/<(\s*\/?\s*texte_exterieur)/gi, "&lt;$1");
 }
 
 /** La réponse vérifiée avec le schéma du module, ou `undefined` si elle ne le respecte pas. */

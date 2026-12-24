@@ -18,6 +18,8 @@ interface ReplyOptions {
 interface Reply {
   /** Ne répond jamais : la requête reste en attente jusqu'à son abandon. */
   hang?: boolean;
+  /** Corps renvoyé tel quel, même s'il n'est pas du JSON (page d'erreur d'un proxy…). */
+  rawBody?: string;
   status: number;
   body: unknown;
   /** En-têtes ajoutés à la réponse, par exemple `retry-after-ms`. */
@@ -41,7 +43,10 @@ export class FakeAnthropic {
       if (!reply) return undefined;
       this.calls.push({ path: url.pathname, body: body ? (JSON.parse(body) as Record<string, unknown>) : {} });
       if (reply.hang) return neverAnswers(signal);
-      const response = jsonResponse(reply.body, reply.status);
+      const response =
+        reply.rawBody === undefined
+          ? jsonResponse(reply.body, reply.status)
+          : new Response(reply.rawBody, { status: reply.status, headers: { "Content-Type": "application/json" } });
       for (const [name, value] of Object.entries(reply.headers ?? {})) response.headers.set(name, value);
       return response;
     });
@@ -84,6 +89,12 @@ export class FakeAnthropic {
   replyWithError(status: number, type: string, message: string, { retryAfterMs }: { retryAfterMs?: number } = {}) {
     const headers = retryAfterMs === undefined ? undefined : { "retry-after-ms": String(retryAfterMs) };
     this.replies.push({ status, body: { type: "error", error: { type, message } }, headers });
+    return this;
+  }
+
+  /** Déclare une réponse 200 dont le corps n'est pas du JSON : le SDK ne peut pas la lire. */
+  replyWithUnreadableBody(rawBody = "<html>Bad gateway</html>") {
+    this.replies.push({ status: 200, body: undefined, rawBody });
     return this;
   }
 
