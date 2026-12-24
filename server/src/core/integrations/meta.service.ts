@@ -79,11 +79,11 @@ export class MetaService {
       redirect_uri: this.redirectUri,
       response_type: "code",
       scope: [
-        "ads_read",
         ...PAGE_PUBLISH_SCOPES, // liste des pages, lecture de leurs statistiques, publication
         "pages_read_user_content", // lecture du contenu des pages
         "instagram_basic", // lecture des comptes Instagram et de leurs médias
         "instagram_content_publish", // publication sur Instagram (posts, stories)
+        "business_management",
       ].join(","),
       state,
     });
@@ -201,10 +201,16 @@ export class MetaService {
    */
   async fetchResources(integration: Integration): Promise<ResourceInput[]> {
     // Liste complète : la synchronisation retire les liens vers ce qui n'est pas renvoyé.
-    const adAccounts = await this.graphList(integration, "/me/adaccounts", {
-      fields: "id,name,currency",
-      limit: "100",
-    });
+    // Sans permission publicitaire accordée, Meta refuse /me/adaccounts : pas de compte publicitaire.
+    const canReadAds = integration.scopes.some(
+      (s) => s === "ads_read" || s === "ads_management",
+    );
+    const adAccounts = canReadAds
+      ? await this.graphList(integration, "/me/adaccounts", {
+          fields: "id,name,currency",
+          limit: "100",
+        })
+      : [];
     const pages = await this.graphList(integration, "/me/accounts", {
       fields:
         "id,name,access_token,category,instagram_business_account{id,username}",
@@ -611,13 +617,13 @@ export class MetaService {
       code === 102
     ) {
       throw new MetaAuthError(
-        `Jeton Meta expiré ou révoqué (${res.status}) : ${text}`,
+        `Jeton Meta expiré ou révoqué (${res.status}, ${path}) : ${text}`,
       );
     }
     throw new MetaRequestError(
       res.status,
       code,
-      `Erreur Meta (${res.status}) : ${text}`,
+      `Erreur Meta (${res.status}, ${path}) : ${text}`,
     );
   }
 
