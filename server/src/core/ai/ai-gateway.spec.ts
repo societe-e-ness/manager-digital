@@ -225,6 +225,35 @@ describe("Passerelle IA", () => {
       expect(line).toContain("coupée à la longueur maximale");
       expect(line).not.toContain("Merci Cam");
     });
+
+    it("écrit dans le log d'une réponse coupée les tokens facturés et le modèle renvoyé par le fournisseur", async () => {
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic.replyWithText('{"reponses": ["Merci Cam', {
+        stopReason: "max_tokens",
+        model: "claude-haiku-5-5-20261201",
+        inputTokens: 400,
+        outputTokens: 1000,
+      });
+
+      await gateway.generate(REQUEST).catch(() => undefined);
+
+      const line = String(warn.mock.calls[0][0]);
+      expect(line).toContain("modèle claude-haiku-5-5-20261201");
+      expect(line).toContain("400 tokens en entrée, 1000 en sortie");
+    });
+
+    it("écrit dans le log de deux réponses non conformes le total des tokens des deux appels", async () => {
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic
+        .replyWithText("pas du JSON", { inputTokens: 400, outputTokens: 30 })
+        .replyWithText("toujours pas", { inputTokens: 410, outputTokens: 40, model: "claude-haiku-5-5-20261201" });
+
+      await gateway.generate(REQUEST).catch(() => undefined);
+
+      const line = String(warn.mock.calls[0][0]);
+      expect(line).toContain("modèle claude-haiku-5-5-20261201");
+      expect(line).toContain("810 tokens en entrée, 70 en sortie");
+    });
   });
 
   describe("pannes passagères et délai maximum", () => {
@@ -264,7 +293,8 @@ describe("Passerelle IA", () => {
     it("abandonne au bout de 30 secondes un fournisseur qui ne répond pas, et répond « IA indisponible »", async () => {
       // fausse horloge : le temps avance d'un coup, le test ne dure pas 30 secondes
       jest.useFakeTimers();
-      anthropic.hang();
+      // bloqué sur ses 3 essais : chacun est coupé à 10 s, et le délai maximum tombe pendant le troisième
+      anthropic.hang().hang().hang();
       let settled = false;
       const outcome = gateway.generate(REQUEST).catch((error: unknown) => error);
       void outcome.finally(() => (settled = true));
@@ -275,6 +305,21 @@ describe("Passerelle IA", () => {
       await jest.advanceTimersByTimeAsync(100);
       expect(settled).toBe(true);
       expect(await outcome).toMatchObject({ type: "ai-unavailable" });
+    });
+
+    it("réessaie quand un essai dépasse 10 secondes, et renvoie la réponse de l'essai suivant", async () => {
+      jest.useFakeTimers();
+      anthropic.hang().replyWith({ reponses: ["Merci !"], recommandee: 0 });
+      let settled = false;
+      const outcome = gateway.generate(REQUEST);
+      void outcome.finally(() => (settled = true)).catch(() => undefined);
+
+      // 10 s pour l'essai bloqué, puis l'attente du SDK avant de réessayer (1 s au plus pour le premier réessai)
+      await jest.advanceTimersByTimeAsync(11_000);
+
+      expect(settled).toBe(true);
+      expect(anthropic.calls).toHaveLength(2);
+      expect((await outcome).output).toEqual({ reponses: ["Merci !"], recommandee: 0 });
     });
 
     it("indique le nombre d'essais dans la ligne de log, en cas de succès comme d'échec", async () => {
@@ -299,7 +344,7 @@ describe("Passerelle IA", () => {
     it("donne la cause dans la ligne de log quand le délai maximum est atteint", async () => {
       jest.useFakeTimers();
       const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
-      anthropic.hang();
+      anthropic.hang().hang().hang();
       const outcome = gateway.generate(REQUEST).catch(() => undefined);
 
       await jest.advanceTimersByTimeAsync(30_000);
