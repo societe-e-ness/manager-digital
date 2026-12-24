@@ -1,0 +1,182 @@
+# Spec : Passerelle IA (core/ai)
+
+Vocabulaire : [GLOSSARY.md](../../GLOSSARY.md). Décisions structurantes : aucune. Branche : `feature/core-ai`. Suivi : #47.
+
+**Status:** ready-for-agent
+
+## Problem Statement
+
+Plusieurs fonctionnalités du Manager Digital vont s'appuyer sur l'IA : les Réponses suggérées aux Avis d'abord (#46), puis la génération de contenus, les rapports et le Dashboard.
+
+Aujourd'hui, le Manager Digital ne sait appeler aucun modèle de langage (LLM) :
+
+- aucun fournisseur n'est configuré, et aucune clé n'est prévue ;
+- sans couche commune, chaque module referait à sa façon l'appel au fournisseur, la gestion de la clé, les réessais et le traitement des erreurs ;
+- personne ne saurait combien coûte l'IA, ni quel modèle a produit quel texte ;
+- une panne du fournisseur risquerait de bloquer des fonctionnalités qui pourraient s'en passer, comme la réponse manuelle à un Avis.
+
+## Solution
+
+Le Manager Digital dispose d'une Passerelle IA unique, utilisée par tous les modules qui ont besoin d'un LLM.
+
+Un module lui transmet trois choses : son prompt métier, le type de tâche (par exemple « Réponses suggérées ») et le format de réponse attendu. La Passerelle choisit le modèle adapté à la tâche, appelle le fournisseur et vérifie que la réponse respecte le format. Elle renvoie au module la réponse, le modèle utilisé et le nombre de tokens consommés.
+
+La Passerelle gère seule ce qui est commun à tous les usages :
+
+- la clé du fournisseur, et l'absence de clé : sans elle, la génération est désactivée et le reste du Manager Digital fonctionne ;
+- les réessais quand le fournisseur a une panne passagère, avec un délai maximum ;
+- une erreur claire quand l'IA reste indisponible, que le module peut afficher simplement ;
+- le suivi de chaque appel (tâche, modèle, tokens), pour connaître le coût de l'IA.
+
+Elle ne connaît aucune fonctionnalité : ce qu'est un Avis, ou comment y répondre, reste dans le module concerné.
+
+## User Stories
+
+### Développeur d'un module
+
+1. En tant que développeur d'un module, je veux transmettre mon prompt métier, le type de tâche et le format attendu, pour obtenir une réponse sans connaître le fournisseur ni le modèle.
+2. En tant que développeur d'un module, je veux recevoir une réponse déjà vérifiée par rapport au format attendu, pour ne pas avoir à traiter moi-même une réponse mal formée.
+3. En tant que développeur d'un module, je veux savoir si la génération est disponible, pour masquer ou désactiver l'IA dans mon écran quand elle ne l'est pas.
+4. En tant que développeur d'un module, je veux recevoir une erreur « IA indisponible » unique et claire, pour l'afficher simplement sans gérer chaque panne du fournisseur.
+5. En tant que développeur d'un module, je veux tester mon module sans appeler le vrai fournisseur, pour que les tests soient gratuits, rapides et toujours identiques.
+
+### Utilisateur agence
+
+6. En tant qu'Utilisateur agence, je veux que le Manager Digital fonctionne normalement sans clé de fournisseur, pour pouvoir l'installer et l'utiliser avant d'avoir configuré l'IA.
+7. En tant qu'Utilisateur agence, je veux savoir, pour chaque appel, quelle tâche l'a demandé, quel modèle a répondu et combien de tokens il a consommés, pour suivre le coût de l'IA.
+8. En tant qu'Utilisateur agence, je veux changer le modèle d'une tâche à un seul endroit, pour ajuster le coût ou la qualité sans toucher aux modules.
+
+### Utilisateur client
+
+9. En tant qu'Utilisateur client, je veux pouvoir continuer à utiliser une fonctionnalité quand l'IA est en panne (par exemple répondre moi-même à un Avis), pour ne pas être bloqué par le fournisseur.
+10. En tant qu'Utilisateur client, je veux un message compréhensible quand l'IA ne répond pas, plutôt qu'une erreur technique.
+
+## Implementation Decisions
+
+### Place dans l'architecture
+
+- La Passerelle IA est un module du core. Elle ne dépend d'aucun module métier : ce sont les modules qui l'appellent.
+- Les prompts métier vivent dans le module qui les utilise. Seuls les éléments communs à plusieurs modules vivent dans la Passerelle (décision validée avec Issa le 2026-12-03).
+
+### Fournisseur et modèles
+
+- Fournisseur : Anthropic, appelé avec son SDK officiel, installé en version exacte.
+- Chaque type de tâche est associé à un modèle dans le code de la Passerelle. Un module ne choisit jamais le modèle.
+- Première tâche : « Réponses suggérées », associée à Haiku 5.5 (voir Further Notes).
+
+### Contrat d'appel
+
+- Entrée : le prompt système, le prompt utilisateur, le type de tâche et le schéma de la réponse attendue.
+- Sortie : la réponse validée, le modèle utilisé, les tokens en entrée et en sortie.
+- La réponse est validée avec zod, comme la configuration. Si elle ne respecte pas le schéma, la Passerelle redemande une seule fois, puis renvoie l'erreur « IA indisponible ».
+
+### Clé du fournisseur
+
+- La clé est lue dans une variable d'environnement optionnelle, validée au démarrage avec le reste de la configuration.
+- Sans clé, le serveur démarre normalement. La Passerelle indique que la génération est désactivée, et tout appel renvoie l'erreur « IA indisponible ».
+- La clé n'apparaît jamais dans les logs, les erreurs ou les réponses.
+
+### Pannes et réessais
+
+- Erreurs passagères réessayées : trop de requêtes, fournisseur surchargé, erreur serveur du fournisseur, délai dépassé.
+- Les autres erreurs (clé invalide, requête refusée) ne sont pas réessayées.
+- 2 réessais au maximum (3 essais au total), avec une attente plus longue avant chaque nouvel essai (environ 1 seconde, puis environ 2 secondes).
+- Délai maximum de 30 secondes pour l'ensemble des essais : au-delà, la Passerelle abandonne, même s'il restait des réessais.
+
+### Erreur « IA indisponible »
+
+- Une seule erreur, au format Problem Details (RFC 9457), avec le statut HTTP 503.
+- Le message est lisible par un Utilisateur client. Le détail technique reste dans les logs.
+
+### Suivi des appels
+
+- Chaque appel est enregistré dans les logs : type de tâche, modèle, tokens en entrée et en sortie, durée, nombre d'essais, résultat (succès ou échec).
+- Le contenu des prompts et des réponses n'est jamais enregistré, dans aucun environnement, car il contient des données personnelles (prénom et texte des Avis).
+- Pas de table en base pour l'instant : les logs suffisent.
+
+## Testing Decisions
+
+### Principes
+
+- Aucun test n'appelle le vrai fournisseur : les tests sont gratuits, rapides et donnent toujours le même résultat.
+- Un faux fournisseur intercepte les appels réseau, sur le modèle du faux Meta Graph (`FakeGraph`, utilisé dans les tests e2e de Diffusion). Il ne répond qu'aux réponses déclarées par le test, et tout appel imprévu fait échouer le test.
+- On teste ce qu'un module voit de la Passerelle (la réponse, le modèle, les tokens, l'erreur), pas son fonctionnement interne.
+- Les délais (attente entre les essais, 30 secondes maximum) sont simulés, pour que les tests ne durent pas 30 secondes.
+- La Passerelle n'a pas de route HTTP : elle est testée directement, comme le ferait un module qui l'appelle. Le test de bout en bout, d'une route jusqu'au faux fournisseur, viendra avec #46.
+
+### Scénarios
+
+Réponse :
+
+- Le fournisseur renvoie un JSON conforme : la Passerelle renvoie la réponse, le modèle et les tokens en entrée et en sortie.
+- La tâche « Réponses suggérées » est envoyée au fournisseur avec le modèle Haiku 5.5.
+- Un JSON mal formé, puis un JSON conforme : succès, après exactement 2 appels.
+- Deux JSON mal formés : erreur « IA indisponible », après exactement 2 appels.
+
+Pannes :
+
+- Une erreur passagère, puis un succès : la Passerelle renvoie la réponse.
+- Trois erreurs passagères : erreur « IA indisponible », après exactement 3 appels.
+- Une clé refusée par le fournisseur : erreur « IA indisponible », après 1 seul appel, sans réessai.
+- Un fournisseur qui ne répond pas : abandon au bout de 30 secondes, erreur « IA indisponible ».
+
+Clé absente :
+
+- Sans clé, le serveur démarre, la Passerelle indique que la génération est désactivée, et un appel renvoie « IA indisponible » sans aucun appel au fournisseur.
+- La validation de la configuration accepte une clé absente ou vide (sur le modèle des tests existants de la configuration).
+
+Erreur et logs :
+
+- L'erreur « IA indisponible » est au format Problem Details, avec le statut 503.
+- Chaque appel produit une ligne de log avec la tâche, le modèle, les tokens, la durée, le nombre d'essais et le résultat.
+- Les logs ne contiennent jamais le contenu des prompts, celui des réponses, ni la clé.
+
+## Out of Scope
+
+- Les prompts métier : celui des Réponses suggérées vit dans le module des Avis, avec #46. Chaque futur usage de l'IA apportera le sien.
+- Le choix du modèle pour les futures tâches (contenus, rapports, Dashboard) : il se fera tâche par tâche, avec un test comme celui fait pour les Réponses suggérées.
+- Le repli automatique sur un autre modèle ou un autre fournisseur quand le fournisseur principal est en panne.
+- Le streaming, c'est-à-dire l'affichage de la réponse au fur et à mesure de sa génération.
+- Un écran de suivi des coûts, ou l'enregistrement des appels en base : les logs suffisent pour commencer.
+- Le changement de modèle depuis l'interface : il se fait dans le code.
+- Les limites d'utilisation (un nombre maximum d'appels ou un budget par Client).
+- La mise en cache des réponses, pour ne pas payer deux fois la même génération.
+- L'envoi d'images ou de documents au modèle : la Passerelle ne traite que du texte.
+
+## Further Notes
+
+### Choix du modèle pour les Réponses suggérées
+
+Test fait le 2026-12-08 dans le Playground de la Console Anthropic, sur des Avis de test :
+
+| Modèle     | Avis testés | Qualité                        | Coût par appel | Durée   |
+| ---------- | ----------- | ------------------------------ | -------------- | ------- |
+| Haiku 5.5  | 10          | 4 bonnes, 6 moyennes, 0 fausse | ~0,0003 $      | 3 à 4 s |
+| Sonnet 5.5 | 5           | équivalente                    | ~0,01 $        | 7 à 8 s |
+
+Décision : Haiku 5.5. Sonnet est environ 30 fois plus cher et 2 fois plus lent, pour une qualité équivalente.
+
+Limites connues des réponses de Haiku :
+
+- il répète parfois des réponses déjà publiées ;
+- il se trompe parfois sur l'accord en genre, d'où la consigne d'utiliser le prénom ;
+- la réflexion étendue (extended thinking) double à peu près le coût (~0,0008 $ par appel), sans gain mesuré.
+
+### Dépendances
+
+- Cette spec bloque #46 (Avis Google), qui utilisera la Passerelle pour les Réponses suggérées.
+- Chaque version de modèle finit par être retirée par Anthropic : il faudra changer le modèle associé à la tâche. Comme cette association vit à un seul endroit, le changement est limité.
+
+### Points ouverts avec #46
+
+Le prompt testé ne correspond pas encore à la spec de #46 sur quatre points, à trancher avec Mathis :
+
+- la langue : décision d'équipe du 2026-12-08, toujours en français pour la V1.1, alors que #46 prévoit de répondre dans la langue de l'Avis ;
+- les réponses déjà publiées : le prompt testé les utilise, #46 ne les lit pas ;
+- le ton : le prompt testé a un « ton souhaité » par Client, #46 le met hors périmètre ;
+- les données transmises : le prompt testé ajoute l'activité et les services du Client.
+
+### À faire avant validation
+
+- Ajouter « Passerelle IA », et si besoin « Avis » et « Réponses suggérées », dans GLOSSARY.md, en vérifiant avec Mathis pour ne pas définir le même mot deux fois.
+- Faire valider la spec par le chef de projet.
