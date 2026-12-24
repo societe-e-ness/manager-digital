@@ -30,6 +30,7 @@ describe("Passerelle IA", () => {
   afterEach(() => {
     // retire les espions du logger même quand un test échoue avant son mockRestore
     jest.restoreAllMocks();
+    jest.useRealTimers();
     anthropic.assertNoUnexpectedCalls();
     anthropic.uninstall();
   });
@@ -223,6 +224,89 @@ describe("Passerelle IA", () => {
       expect(line).toContain("suggestedReplies");
       expect(line).toContain("coupée à la longueur maximale");
       expect(line).not.toContain("Merci Cam");
+    });
+  });
+
+  describe("pannes passagères et délai maximum", () => {
+    it("renvoie la réponse quand une panne passagère se règle au réessai suivant", async () => {
+      anthropic
+        .replyWithError(529, "overloaded_error", "Overloaded", { retryAfterMs: 1 })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 });
+
+      const result = await gateway.generate(REQUEST);
+
+      expect(anthropic.calls).toHaveLength(2);
+      expect(result.output).toEqual({ reponses: ["Merci !"], recommandee: 0 });
+    });
+
+    it("répond « IA indisponible » après trois erreurs passagères, en 3 appels exactement", async () => {
+      for (let i = 0; i < 3; i++) {
+        anthropic.replyWithError(500, "api_error", "Internal server error", { retryAfterMs: 1 });
+      }
+      // une quatrième réponse déclarée : un réessai de trop la recevrait et le test échouerait
+      anthropic.replyWith({ reponses: ["Merci !"], recommandee: 0 });
+
+      await expect(gateway.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+      expect(anthropic.calls).toHaveLength(3);
+    });
+
+    it("répond « IA indisponible » sans réessai quand le fournisseur refuse la requête", async () => {
+      anthropic
+        .replyWithError(400, "invalid_request_error", "max_tokens: must be positive", { retryAfterMs: 1 })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 });
+
+      await expect(gateway.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+      expect(anthropic.calls).toHaveLength(1);
+    });
+
+    it("abandonne au bout de 30 secondes un fournisseur qui ne répond pas, et répond « IA indisponible »", async () => {
+      // fausse horloge : le temps avance d'un coup, le test ne dure pas 30 secondes
+      jest.useFakeTimers();
+      anthropic.hang();
+      let settled = false;
+      const outcome = gateway.generate(REQUEST).catch((error: unknown) => error);
+      void outcome.finally(() => (settled = true));
+
+      await jest.advanceTimersByTimeAsync(29_900);
+      expect(settled).toBe(false);
+
+      await jest.advanceTimersByTimeAsync(100);
+      expect(settled).toBe(true);
+      expect(await outcome).toMatchObject({ type: "ai-unavailable" });
+    });
+
+    it("indique le nombre d'essais dans la ligne de log, en cas de succès comme d'échec", async () => {
+      const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic
+        .replyWithError(529, "overloaded_error", "Overloaded", { retryAfterMs: 1 })
+        .replyWith({ reponses: ["Merci !"], recommandee: 0 });
+      for (let i = 0; i < 3; i++) {
+        anthropic.replyWithError(500, "api_error", "Internal server error", { retryAfterMs: 1 });
+      }
+
+      await gateway.generate(REQUEST);
+      await gateway.generate(REQUEST).catch(() => undefined);
+
+      expect(String(log.mock.calls[0][0])).toContain("2 essais");
+      const failure = String(warn.mock.calls[0][0]);
+      expect(failure).toContain("3 essais");
+      expect(failure).toContain("erreur du fournisseur (500)");
+    });
+
+    it("donne la cause dans la ligne de log quand le délai maximum est atteint", async () => {
+      jest.useFakeTimers();
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      anthropic.hang();
+      const outcome = gateway.generate(REQUEST).catch(() => undefined);
+
+      await jest.advanceTimersByTimeAsync(30_000);
+      await outcome;
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toContain("délai maximum de 30 s dépassé");
     });
   });
 

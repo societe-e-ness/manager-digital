@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
 import { ProblemException } from "../common/problems/problem.exception";
@@ -16,6 +17,15 @@ export interface AiRequest<S extends z.ZodType> {
   /** Le format de la réponse attendue : envoyé au fournisseur (sortie structurée), puis vérifié. */
   schema: S;
 }
+
+/**
+ * Le nombre d'essais envoyés au fournisseur pendant un appel à la Passerelle : le SDK réessaie sans le dire.
+ * Chaque appel a son propre compteur, même quand plusieurs utilisateurs génèrent en même temps.
+ */
+const attempts = new AsyncLocalStorage<{ count: number }>();
+
+/** Au-delà, la Passerelle abandonne l'appel, même si le SDK voulait encore réessayer. */
+const DEADLINE_MS = 30_000;
 
 /** Commune à tous les Usages IA : limite les injections de prompt, sans les empêcher à coup sûr. */
 const EXTERNAL_TEXT_RULE =
@@ -42,8 +52,15 @@ export class AiGateway {
     if (!apiKey) return;
     this.client = new Anthropic({
       apiKey,
+      // pannes passagères (429, 529, 500…) : le SDK réessaie 2 fois, la Passerelle n'a pas de boucle à elle
+      maxRetries: 2,
       // le SDK garde sinon la fonction fetch du moment où il est créé : on la relit à chaque appel
-      fetch: (input, init) => globalThis.fetch(input, init),
+      // appelée une fois par essai : c'est là qu'on compte les essais
+      fetch: (input, init) => {
+        const counter = attempts.getStore();
+        if (counter) counter.count++;
+        return globalThis.fetch(input, init);
+      },
     });
   }
 
@@ -69,11 +86,28 @@ export class AiGateway {
       ...withExternalText(request),
       output_config: { format: { type, schema } },
     };
+    // délai maximum pour tout l'appel (réessais du SDK, attentes et redemande compris) : l'utilisateur attend 30 s au plus
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), DEADLINE_MS);
+    try {
+      return await attempts.run({ count: 0 }, () => this.generateWithin(request, params, deadline.signal, startedAt));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async generateWithin<S extends z.ZodType>(
+    request: AiRequest<S>,
+    params: Anthropic.MessageCreateParamsNonStreaming,
+    signal: AbortSignal,
+    startedAt: number,
+  ): Promise<AiResult<z.infer<S>>> {
+    const usage = AI_USAGES[request.usage];
     let inputTokens = 0;
     let outputTokens = 0;
     // une réponse non conforme est redemandée une seule fois
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const response = await this.send(params, request.usage, startedAt);
+      const response = await this.send(params, signal, request.usage, startedAt);
       inputTokens += response.usage.input_tokens;
       outputTokens += response.usage.output_tokens;
       // coupée à la longueur maximale : redemander la couperait au même endroit, il faut augmenter la limite
@@ -90,7 +124,7 @@ export class AiGateway {
       // jamais le contenu des prompts ni de la réponse : il contient des données personnelles
       this.logger.log(
         `Usage IA ${request.usage} : ${attempt > 1 ? "succès après 1 redemande" : "succès"}, modèle ${response.model}, ` +
-          `${inputTokens} tokens en entrée, ${outputTokens} en sortie, ${Date.now() - startedAt} ms`,
+          `${inputTokens} tokens en entrée, ${outputTokens} en sortie, ${attemptsSoFar()}, ${Date.now() - startedAt} ms`,
       );
       return { output: output as z.infer<S>, model: response.model, inputTokens, outputTokens };
     }
@@ -98,11 +132,26 @@ export class AiGateway {
     throw aiUnavailable();
   }
 
-  private send(params: Anthropic.MessageCreateParamsNonStreaming, usage: AiUsage, startedAt: number) {
-    return this.client!.messages.create(params).catch((error: unknown) => {
+  private send(
+    params: Anthropic.MessageCreateParamsNonStreaming,
+    signal: AbortSignal,
+    usage: AiUsage,
+    startedAt: number,
+  ) {
+    return this.client!.messages.create(params, { signal }).catch((error: unknown) => {
+      // le délai maximum est atteint : le signal a coupé l'essai en cours ou l'attente avant le suivant
+      if (error instanceof Anthropic.APIUserAbortError) {
+        this.logFailure(usage, `délai maximum de ${DEADLINE_MS / 1000} s dépassé`, startedAt);
+        throw aiUnavailable();
+      }
       // clé refusée (révoquée, mal copiée…) : le SDK ne réessaie pas, l'utilisateur voit l'erreur unique
       if (error instanceof Anthropic.AuthenticationError) {
         this.logFailure(usage, "clé refusée par le fournisseur", startedAt);
+        throw aiUnavailable();
+      }
+      // toute autre erreur du fournisseur, après les réessais du SDK : seul le code HTTP va dans les logs
+      if (error instanceof Anthropic.APIError) {
+        this.logFailure(usage, `erreur du fournisseur (${error.status ?? "sans code"})`, startedAt);
         throw aiUnavailable();
       }
       throw error;
@@ -112,7 +161,7 @@ export class AiGateway {
   /** La cause est un texte écrit ici, jamais le message du fournisseur : il pourrait contenir un bout de la clé. */
   private logFailure(usage: AiUsage, cause: string, startedAt: number) {
     this.logger.warn(
-      `Usage IA ${usage} : échec (${cause}), modèle ${AI_USAGES[usage].model}, ${Date.now() - startedAt} ms`,
+      `Usage IA ${usage} : échec (${cause}), modèle ${AI_USAGES[usage].model}, ${attemptsSoFar()}, ${Date.now() - startedAt} ms`,
     );
   }
 }
@@ -163,4 +212,10 @@ function conformingOutput(response: Anthropic.Message, schema: z.ZodType): unkno
   }
   const result = schema.safeParse(json);
   return result.success ? result.data : undefined;
+}
+
+/** « 1 essai », « 3 essais » : 0 quand rien n'est parti (clé absente). */
+function attemptsSoFar() {
+  const count = attempts.getStore()?.count ?? 0;
+  return `${count} ${count > 1 ? "essais" : "essai"}`;
 }
