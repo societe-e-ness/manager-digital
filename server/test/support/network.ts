@@ -4,6 +4,7 @@ export interface InterceptedRequest {
   headers: Headers;
   body?: string;
   form?: FormData; // envoi multipart (fichiers) : gardé tel quel pour que les tests lisent ses champs
+  signal?: AbortSignal; // pour qu'un faux qui ne répond jamais s'arrête quand la requête est abandonnée
 }
 
 /** Répond à une requête, ou renvoie undefined si elle n'était pas prévue. */
@@ -52,7 +53,8 @@ async function dispatch(input: string | URL | Request, init?: RequestInit) {
   const form = init?.body instanceof FormData ? init.body : undefined;
   const body = form ? undefined : init?.body != null ? String(init.body) : request ? await request.clone().text() : undefined;
 
-  const response = await handlers.get(url.hostname)?.({ method, url, headers, body: body || undefined, form });
+  const signal = init?.signal ?? request?.signal ?? undefined;
+  const response = await handlers.get(url.hostname)?.({ method, url, headers, body: body || undefined, form, signal });
   if (!response) {
     const call = `${method} ${url.origin}${url.pathname}`;
     unexpected.push(call);

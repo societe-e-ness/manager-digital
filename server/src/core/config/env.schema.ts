@@ -46,6 +46,10 @@ const envSchema = z
     ),
     REVIEW_ACCESS_EMAIL: emptyAsAbsent(z.email().optional()), // l'Utilisateur client de démo que le code ouvre
 
+    // --- Passerelle IA : sans clé, la génération est désactivée et le reste fonctionne ---
+    // une clé par environnement (dev, préprod, prod), créée sur la Console Anthropic de l'agence
+    ANTHROPIC_API_KEY: optionalText,
+
     // --- E-mails : SMTP de la messagerie du Manager Digital (Infomaniak) ---
     SMTP_HOST: optionalText, // sans lui, hors production, les e-mails sont écrits dans les logs
     SMTP_PORT: emptyAsAbsent(z.coerce.number().default(465)), // 465 : TLS direct ; sinon STARTTLS

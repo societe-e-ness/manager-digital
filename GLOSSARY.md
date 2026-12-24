@@ -68,3 +68,13 @@ _Éviter_ : article, post, news
 **Diffusion** :
 L'envoi d'une Actualité vers une ou plusieurs Ressources, où chacune devient une Publication.
 _Éviter_ : partage, cross-post
+
+## IA
+
+**Passerelle IA** :
+La partie du Manager Digital par laquelle passe tout appel à l'IA : elle reçoit les demandes des autres parties (par exemple pour les Réponses suggérées), choisit le modèle et renvoie la réponse. Elle ne connaît aucun usage en particulier.
+_Éviter_ : core/ai, couche IA, abstraction LLM, service IA
+
+**Usage IA** :
+Une utilisation précise de l'IA dans le Manager Digital, par exemple les Réponses suggérées. La Passerelle IA règle le modèle de chaque Usage IA.
+_Éviter_ : tâche, type de tâche, cas d'usage
