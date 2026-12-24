@@ -58,6 +58,12 @@ export class FakeAnthropic {
     return this;
   }
 
+  /** Déclare une erreur du fournisseur, au format des erreurs de l'API Anthropic (401 : clé refusée…). */
+  replyWithError(status: number, type: string, message: string) {
+    this.replies.push({ status, body: { type: "error", error: { type, message } } });
+    return this;
+  }
+
   assertNoUnexpectedCalls() {
     assertNoUnexpectedCalls();
   }

@@ -2,6 +2,7 @@ import { Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { z } from "zod";
 import { FakeAnthropic } from "../../../test/support/fake-anthropic";
+import { ProblemException } from "../common/problems/problem.exception";
 import { AiGateway } from "./ai-gateway";
 
 // Le format attendu par un module, par exemple celui des Réponses suggérées
@@ -96,5 +97,87 @@ describe("Passerelle IA", () => {
     expect(line).not.toContain(REQUEST.prompt);
     expect(line).not.toContain("sk-ant-test");
     log.mockRestore();
+  });
+
+  it("répond « IA indisponible » quand le fournisseur refuse la clé, après un seul appel, sans réessai", async () => {
+    anthropic.replyWithError(401, "authentication_error", "invalid x-api-key");
+
+    await expect(gateway.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+    expect(anthropic.calls).toHaveLength(1);
+  });
+
+  it("renvoie « IA indisponible » au format Problem Details du core, en 503, lisible par un Utilisateur client", async () => {
+    anthropic.replyWithError(401, "authentication_error", "invalid x-api-key");
+
+    const error = await gateway.generate(REQUEST).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ProblemException);
+    const problem = error as ProblemException;
+    expect(problem.getStatus()).toBe(503);
+    expect(problem.type).toBe("ai-unavailable");
+    expect(problem.title).toBe("IA indisponible");
+    expect(problem.message).toBe(
+      "La génération par IA n'est pas disponible pour le moment. Réessayez plus tard ou rédigez votre texte vous-même.",
+    );
+    expect(JSON.stringify(problem)).not.toContain("sk-ant-test");
+    expect(JSON.stringify(problem)).not.toContain("x-api-key");
+  });
+
+  it("écrit une ligne de log quand le fournisseur refuse la clé, avec la cause, sans la clé ni les prompts", async () => {
+    const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    anthropic.replyWithError(401, "authentication_error", "invalid x-api-key");
+
+    await gateway.generate(REQUEST).catch(() => undefined);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = String(warn.mock.calls[0][0]);
+    expect(line).toContain("suggestedReplies");
+    expect(line).toContain("claude-haiku-5-5");
+    expect(line).toMatch(/\d+ ms/);
+    expect(line).toContain("échec");
+    expect(line).toContain("clé refusée");
+    expect(line).not.toContain("sk-ant-test");
+    expect(line).not.toContain(REQUEST.system);
+    expect(line).not.toContain(REQUEST.prompt);
+    warn.mockRestore();
+  });
+
+  describe("sans clé de fournisseur", () => {
+    // les tests chargent .env : une vraie clé qui s'y trouverait ne doit pas fausser ces tests
+    const savedKey = process.env.ANTHROPIC_API_KEY;
+    let withoutKey: AiGateway;
+
+    beforeEach(() => {
+      delete process.env.ANTHROPIC_API_KEY;
+      withoutKey = new AiGateway(new ConfigService({}));
+    });
+
+    afterEach(() => {
+      if (savedKey !== undefined) process.env.ANTHROPIC_API_KEY = savedKey;
+    });
+
+    it("indique que la génération est désactivée et répond « IA indisponible » sans appeler le fournisseur", async () => {
+      expect(withoutKey.isAvailable()).toBe(false);
+
+      await expect(withoutKey.generate(REQUEST)).rejects.toMatchObject({ type: "ai-unavailable" });
+
+      expect(anthropic.calls).toHaveLength(0);
+    });
+
+    it("écrit une ligne de log à chaque appel refusé faute de clé", async () => {
+      const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+
+      await withoutKey.generate(REQUEST).catch(() => undefined);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0][0]);
+      expect(line).toContain("suggestedReplies");
+      expect(line).toContain("claude-haiku-5-5");
+      expect(line).toMatch(/\d+ ms/);
+      expect(line).toContain("échec");
+      expect(line).toContain("clé absente");
+      warn.mockRestore();
+    });
   });
 });
