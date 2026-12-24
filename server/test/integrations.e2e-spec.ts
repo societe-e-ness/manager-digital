@@ -38,14 +38,14 @@ describe("Intégrations (HTTP)", () => {
   });
 
   /** Une Intégration Meta en base, avec un jeton chiffré comme en vrai. */
-  async function givenIntegration(externalUserId = "meta-user-1", userToken = "user-token") {
+  async function givenIntegration(externalUserId = "meta-user-1", userToken = "user-token", scopes = ["pages_show_list"]) {
     return db.integration.create({
       data: {
         provider: "META",
         external_user_id: externalUserId,
         access_token: app.get(IntegrationsService).encrypt(userToken),
         expires_at: new Date(Date.now() + 30 * 24 * 3600 * 1000),
-        scopes: ["pages_show_list"],
+        scopes,
         created_by_id: agencyUserId,
       },
     });
@@ -99,8 +99,22 @@ describe("Intégrations (HTTP)", () => {
       ]),
     );
     expect(JSON.stringify(res.body)).not.toContain("token");
-    expect(graph.calls.map((c) => c.path)).toEqual(["/me/adaccounts", "/me/accounts"]);
+    // sans permission publicitaire accordée, Meta refuserait /me/adaccounts : on ne le demande pas
+    expect(graph.calls.map((c) => c.path)).toEqual(["/me/accounts"]);
     expect(graph.calls[0].query.get("access_token")).toBe("user-token");
+  });
+
+  it("avec une permission publicitaire accordée, la synchronisation remonte aussi les comptes publicitaires", async () => {
+    const integration = await givenIntegration("meta-user-1", "user-token", ["pages_show_list", "ads_read"]);
+    graph.on("GET", "/me/adaccounts", { data: [{ id: "act_1", name: "Boulangerie Martin Ads", currency: "EUR" }] });
+    graph.on("GET", "/me/accounts", { data: [] });
+
+    const res = await agency.post(`/integrations/${integration.id}/resources/sync`).expect(201);
+
+    expect(res.body.resources.map((r: { type: string; name: string }) => [r.type, r.name])).toEqual([
+      ["AD_ACCOUNT", "Boulangerie Martin Ads"],
+    ]);
+    expect(graph.calls.map((c) => c.path)).toEqual(["/me/adaccounts", "/me/accounts"]);
   });
 
   describe("une page = une Ressource", () => {
